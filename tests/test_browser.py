@@ -996,14 +996,18 @@ def test_optional_portrait_and_text_only_entries_keep_profile_access(page, site,
     (assets / "people").mkdir(exist_ok=True)
     # Local PNG fixture only: no portrait is fetched or published by this test.
     (assets / "people/test.png").write_bytes((assets / "institutions/logo-ufmg-fale.png").read_bytes())
-    first = replace(renderer.COORDINATORS[0], portrait="people/test.png", profile_url="https://example.org/profile")
-    monkeypatch.setattr(renderer, "COORDINATORS", (
-        first, *(replace(member, portrait=None) for member in renderer.COORDINATORS[1:]),
-    ))
-    monkeypatch.setattr(renderer, "DATA_PLATFORM", replace(renderer.DATA_PLATFORM, portrait=None))
+    people = renderer.load_people(renderer.ROOT / "people.yml")
+    first = replace(
+        people.coordinators[0], portrait="people/test.png", profile_url="https://example.org/profile",
+    )
+    people = replace(
+        people,
+        coordinators=(first, *(replace(member, portrait=None) for member in people.coordinators[1:])),
+        data_platform=replace(people.data_platform, portrait=None),
+    )
     monkeypatch.setattr(renderer, "STATIC", assets)
     output = site[1].parent / "portrait-component"
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     page.goto(site[0].removesuffix("/study") + "/portrait-component/about/index.html")
     fields = page.locator(".person-portrait")
     expect(fields).to_have_count(1)
@@ -1013,7 +1017,7 @@ def test_optional_portrait_and_text_only_entries_keep_profile_access(page, site,
     assert image.evaluate("node => node.naturalWidth > 0")
     expect(image).to_have_attribute("alt", "")
     expect(fields.first).to_have_attribute("aria-hidden", "true")
-    expect(page.locator(".person").nth(1).locator(".person-name")).to_have_text(renderer.COORDINATORS[1].name)
+    expect(page.locator(".person").nth(1).locator(".person-name")).to_have_text(people.coordinators[1].name)
     expect(page.locator(".person").nth(1).locator("img, .person-portrait")).to_have_count(0)
     profile = page.locator(".person-profile")
     expect(profile).to_have_attribute("href", first.profile_url)

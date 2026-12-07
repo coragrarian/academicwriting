@@ -525,18 +525,20 @@ def test_people_component_supports_optional_portrait_and_metadata(tmp_path, synt
     # A local PNG fixture exercises asset routing, without fetching a person's image.
     portrait = assets / "people/test-portrait.png"
     portrait.write_bytes((ROOT / "static/institutions/logo-ufmg-fale.png").read_bytes())
+    people = renderer.load_people(renderer.ROOT / "people.yml")
     person = replace(
-        renderer.COORDINATORS[0], portrait="people/test-portrait.png",
+        people.coordinators[0], portrait="people/test-portrait.png",
         affiliation="Verified test affiliation", profile_url="https://example.org/profile",
         contribution="Verified test contribution",
     )
     monkeypatch.setattr(renderer, "STATIC", assets)
-    monkeypatch.setattr(renderer, "COORDINATORS", (
-        person, *(replace(member, portrait=None) for member in renderer.COORDINATORS[1:]),
-    ))
-    monkeypatch.setattr(renderer, "DATA_PLATFORM", replace(renderer.DATA_PLATFORM, portrait=None))
+    people = replace(
+        people,
+        coordinators=(person, *(replace(member, portrait=None) for member in people.coordinators[1:])),
+        data_platform=replace(people.data_platform, portrait=None),
+    )
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     page_path = output / path
     page = Page(page_path.read_text())
     images = [
