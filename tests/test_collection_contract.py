@@ -16,14 +16,16 @@ from conftest import ROOT
         ("", "live_site", "", "live course requires the course or manifest marker"),
         (
             (
-                '@pytest.mark.parametrize("course_documents", [LIVE_COURSE], indirect=True, '
+                '@pytest.mark.parametrize("course_inputs", [LIVE_COURSE], indirect=True, '
                 'ids=["live"])'
             ),
-            "course_documents",
+            "course_inputs",
             "[live]",
             "live course requires the course or manifest marker",
         ),
         ("", "introduction", "", "snapshot fixtures require the snapshot marker"),
+        ("", "snapshot_people", "", "snapshot fixtures require the snapshot marker"),
+        ("", "live_people", "", "live course requires the course or manifest marker"),
         (
             "@pytest.mark.course\n@pytest.mark.snapshot",
             "live_site, site",

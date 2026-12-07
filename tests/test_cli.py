@@ -20,12 +20,9 @@ ENTRY_POINT = Path(sysconfig.get_path("scripts")) / "agrarian"
 
 
 @pytest.fixture
-def course(tmp_path):
+def course(tmp_path: Path) -> Path:
     shutil.copytree(SYNTHETIC_COURSE, tmp_path / "exercises")
-    (tmp_path / "people.yml").write_text(
-        "coordinators: []\nresearch_team: []\ndata_platform: {name: Platform Editor}\n",
-        encoding="utf-8",
-    )
+    shutil.copyfile(SYNTHETIC_COURSE / "people.yml", tmp_path / "people.yml")
     return tmp_path
 
 
@@ -263,3 +260,20 @@ def test_inspect_rejects_conflicting_flags_and_positional_sources(
     assert result.returncode == 2
     assert expected_message in result.stderr
     assert not (course / "course.manifest.json").exists()
+
+
+@pytest.mark.parametrize("command", ["build", "preview"])
+def test_render_commands_reject_the_working_directory_team_list(
+    course: Path, command: str,
+) -> None:
+    (course / "people.yml").write_text(
+        "coordinators: true\nresearch_team: []\ndata_platform: {name: Platform Editor}\n",
+        encoding="utf-8",
+    )
+    result = run_cli(course, command)
+    assert result.returncode == 1
+    assert result.stderr == (
+        f"{command.capitalize()} failed: people.yml, coordinators: expected a list of people\n"
+    )
+    assert not (course / "_site").exists()
+    assert not (course / "_site.building").exists()

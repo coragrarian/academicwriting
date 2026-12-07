@@ -125,29 +125,29 @@ def _replace_in(path: Path, *replacements: tuple[str, str]) -> None:
     path.write_text(contents, encoding="utf-8")
 
 
-def _add_exercise(source: Path) -> None:
-    with (source / "discussion.md").open("a", encoding="utf-8") as output:
+def _add_exercise(root: Path) -> None:
+    with (root / "exercises/discussion.md").open("a", encoding="utf-8") as output:
         output.write(DISCUSSION_EXERCISE)
 
 
-def _fix_option_text(source: Path) -> None:
+def _fix_option_text(root: Path) -> None:
     _replace_in(
-        source / "methods.md",
+        root / "exercises/methods.md",
         ("personal reflections on the importance", "personal reflections on the relevance"),
     )
 
 
-def _select_a_different_answer(source: Path) -> None:
+def _select_a_different_answer(root: Path) -> None:
     _replace_in(
-        source / "methods.md",
+        root / "exercises/methods.md",
         ("- [ ] a) To present the researcher", "- [x] a) To present the researcher"),
         ("- [x] b) To explain how the research", "- [ ] b) To explain how the research"),
     )
 
 
-def _edit_instructions_and_feedback(source: Path) -> None:
+def _edit_instructions_and_feedback(root: Path) -> None:
     _replace_in(
-        source / "methods.md",
+        root / "exercises/methods.md",
         (
             "This describes interpretation and reflection rather than the main",
             "This option describes interpretation and reflection rather than the main",
@@ -159,32 +159,32 @@ def _edit_instructions_and_feedback(source: Path) -> None:
     )
 
 
-def _add_subsection(source: Path) -> None:
-    with (source / "results.md").open("a", encoding="utf-8") as output:
+def _add_subsection(root: Path) -> None:
+    with (root / "exercises/results.md").open("a", encoding="utf-8") as output:
         output.write(RESULTS_SUBSECTION)
 
 
-def _add_module(source: Path) -> None:
-    with (source / "abstract.md").open("x", encoding="utf-8") as output:
+def _add_module(root: Path) -> None:
+    with (root / "exercises/abstract.md").open("x", encoding="utf-8") as output:
         output.write(ABSTRACT_MODULE)
 
 
-def _remove_exercise(source: Path) -> None:
-    path = source / "discussion.md"
+def _remove_exercise(root: Path) -> None:
+    path = root / "exercises/discussion.md"
     before, _ = _unique_split(path.read_text(encoding="utf-8"), "\n### Exercise 9\n", path)
     path.write_text(before.rstrip() + "\n", encoding="utf-8")
 
 
-def _rename_module(source: Path) -> None:
+def _rename_module(root: Path) -> None:
     _replace_in(
-        source / "methods.md",
+        root / "exercises/methods.md",
         ("title: The Methods section\n", "title: The Methods section of research articles\n"),
         ("\n# The Methods section\n", "\n# The Methods section of research articles\n"),
     )
 
 
-def _insert_exercise(source: Path) -> None:
-    path = source / "methods.md"
+def _insert_exercise(root: Path) -> None:
+    path = root / "exercises/methods.md"
     heading = "\n## Purpose of the Methods section\n"
     before, after = _unique_split(path.read_text(encoding="utf-8"), heading, path)
     subsection, divider, following = after.partition("\n## ")
@@ -198,19 +198,51 @@ def _insert_exercise(source: Path) -> None:
     path.write_text(before + heading + edited + divider + following, encoding="utf-8")
 
 
-def _add_overview_module(source: Path) -> None:
-    with (source / "orienting-readers.md").open("x", encoding="utf-8") as output:
+def _add_overview_module(root: Path) -> None:
+    with (root / "exercises/orienting-readers.md").open("x", encoding="utf-8") as output:
         output.write(OVERVIEW_MODULE)
 
 
-def _unmark_gap_answer(source: Path) -> None:
+def _unmark_gap_answer(root: Path) -> None:
     _replace_in(
-        source / "methods.md",
+        root / "exercises/methods.md",
         (
             '- <mark class="correct-answer">[3]</mark> then translated',
             "- [3] then translated",
         ),
     )
+
+
+def _replace_first_placeholder(root: Path, replacement: str) -> None:
+    path = root / "people.yml"
+    text = path.read_text(encoding="utf-8")
+    before, anchor, after = text.partition("  - placeholder: true\n")
+    if not anchor:
+        pytest.fail(f"{path}: expected a research-team placeholder")
+    path.write_text(before + replacement + after, encoding="utf-8")
+
+
+def _name_a_research_team_member(root: Path) -> None:
+    _replace_first_placeholder(root, "  - name: Ana Example\n    role: Researcher\n")
+
+
+def _add_a_coordinator_with_portrait(root: Path) -> None:
+    portraits = root / "static/people"
+    shutil.copyfile(portraits / "deise-prina-dutra.jpg", portraits / "new-member.jpg")
+    _replace_in(
+        root / "people.yml",
+        (
+            "\n\nresearch_team:\n",
+            (
+                "\n  - name: New Member\n    role: Coordinator\n"
+                "    portrait: people/new-member.jpg\n\nresearch_team:\n"
+            ),
+        ),
+    )
+
+
+def _give_a_placeholder_a_name(root: Path) -> None:
+    _replace_first_placeholder(root, "  - placeholder: true\n    name: Ana\n")
 
 
 EDITS: tuple[tuple[str, Callable[[Path], None]], ...] = (
@@ -224,6 +256,8 @@ EDITS: tuple[tuple[str, Callable[[Path], None]], ...] = (
     ("E8", _rename_module),
     ("E9", _insert_exercise),
     ("E10", _add_overview_module),
+    ("E11", _name_a_research_team_member),
+    ("E12", _add_a_coordinator_with_portrait),
 )
 
 
@@ -238,8 +272,10 @@ def editable_copy(tmp_path: Path) -> Path:
             ".git", ".venv", "_site", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
         ),
     )
+    snapshot = copy / "tests/fixtures/snapshot"
     shutil.rmtree(copy / "exercises")
-    shutil.copytree(copy / "tests/fixtures/snapshot", copy / "exercises")
+    shutil.copytree(snapshot, copy / "exercises", ignore=shutil.ignore_patterns("people.yml"))
+    shutil.copyfile(snapshot / "people.yml", copy / "people.yml")
     return copy
 
 
@@ -257,7 +293,7 @@ def _run(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 def test_representative_editor_edit_passes_the_publish_gate(
     scenario: str, edit: Callable[[Path], None], editable_copy: Path,
 ) -> None:
-    edit(editable_copy / "exercises")
+    edit(editable_copy)
     for command in (
         ("-c", "from agrarian_builder.cli import main; raise SystemExit(main())", "validate"),
         ("build.py", "--output", str(editable_copy.parent / "site")),
@@ -268,7 +304,7 @@ def test_representative_editor_edit_passes_the_publish_gate(
 
 
 def test_unmarked_gap_answer_fails_validation(editable_copy: Path) -> None:
-    _unmark_gap_answer(editable_copy / "exercises")
+    _unmark_gap_answer(editable_copy)
     result = _run(
         editable_copy, "-c", "from agrarian_builder.cli import main; raise SystemExit(main())",
         "validate",
@@ -278,3 +314,18 @@ def test_unmarked_gap_answer_fails_validation(editable_copy: Path) -> None:
         "exercises/methods.md, Purpose of the Methods section, Exercise 2, exercise: "
         "gap [3] has no canonical answer"
     ) in result.stderr
+
+
+
+def test_placeholder_with_a_name_fails_validation(editable_copy: Path) -> None:
+    _give_a_placeholder_a_name(editable_copy)
+    summary = editable_copy / "validation-summary.md"
+    result = _run(
+        editable_copy, "-c", "from agrarian_builder.cli import main; raise SystemExit(main())",
+        "validate", "--annotate", "--summary", str(summary),
+    )
+    message = "people.yml, research_team[1]: a placeholder must contain only placeholder: true"
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.stderr == f"Validate failed: {message}\n"
+    assert result.stdout == f"::error file=people.yml,title=Course content problem::{message}\n"
+    assert f"\n```\n{message}\n```\n" in summary.read_text(encoding="utf-8")

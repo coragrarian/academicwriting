@@ -180,7 +180,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if arguments.command in {"build", "preview"}:
             output = DEFAULT_OUTPUT if arguments.command == "preview" else arguments.output
-            build_site(documents, output)
+            people = load_people(PEOPLE_PATH, renderer.STATIC)
+            build_site(documents, output, people=people)
             if arguments.command == "preview":
                 serve_preview(output, arguments.port, open_browser=not arguments.no_open)
                 return 0

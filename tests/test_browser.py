@@ -990,13 +990,15 @@ def test_course_main_uses_available_grid_width_with_bounded_prose(page, site, pa
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_optional_portrait_and_text_only_entries_keep_profile_access(page, site, documents, tmp_path, monkeypatch):
+def test_optional_portrait_and_text_only_entries_keep_profile_access(
+    page, site, documents, tmp_path, monkeypatch, snapshot_people,
+):
     assets = tmp_path / "static"
     shutil.copytree(Path(__file__).resolve().parents[1] / "static", assets)
     (assets / "people").mkdir(exist_ok=True)
     # Local PNG fixture only: no portrait is fetched or published by this test.
     (assets / "people/test.png").write_bytes((assets / "institutions/logo-ufmg-fale.png").read_bytes())
-    people = renderer.load_people(renderer.ROOT / "people.yml", renderer.STATIC)
+    people = snapshot_people
     first = replace(
         people.coordinators[0], portrait="people/test.png", profile_url="https://example.org/profile",
     )

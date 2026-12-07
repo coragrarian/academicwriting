@@ -18,6 +18,7 @@ from agrarian_builder.preview import preview_server
 def preview_course(tmp_path: Path) -> Path:
     """Copy a publishable synthetic course for the preview entry point."""
     shutil.copytree(SYNTHETIC_COURSE, tmp_path / "exercises")
+    shutil.copyfile(SYNTHETIC_COURSE / "people.yml", tmp_path / "people.yml")
     return tmp_path
 
 
