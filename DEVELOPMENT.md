@@ -134,42 +134,13 @@ ordinals such as `context-q1` or `item-a-q1`. Choices store zero-based authored
 option indices; typed gaps store raw text. Progress counts only currently
 discovered exercise IDs, so obsolete records do not inflate totals.
 
-Saved module state is merged at exercise granularity across `progress`,
-`responses`, `checked` and `fingerprints`. Each write records the exercise ID
-as unsaved, reads the latest stored module state, overlays every unsaved
-exercise's entries or deletions, writes the merged object and clears the
-unsaved set before replacing the in-memory records in place. When
-`localStorage` cannot be read or written, unsaved attempts persist in memory
-for the life of the page, including partial navigation within the module and
-back/forward-cache restores, and flush together on the next successful write;
-a full page load or a move to another module discards them. The mounted form
-remains authoritative for its own exercise
-while `storage` events and persisted `pageshow` restores refresh other saved
-exercises and progress counts without touching the mounted controls or
-feedback. Checked attempts are re-scored against the current answer key on load
-and persisted only when the recomputed status differs from the stored progress.
+Saved module state merges changes across attempts one exercise at a time and keeps
+unsaved work in the mounted page while storage is unavailable. See
+[exercises.js](static/exercises.js) for write, refresh and re-scoring behaviour.
 
-Each exercise answer payload includes a 16-character structural `fingerprint`
-computed from its scored responses (`id`, `kind`, `source_label`, plain-text
-prompt and plain-text options). Option correctness flags, bank or matching
-label mappings, typed-gap expected answers, feedback, surrounding prose, worked
-models and titles are excluded by design: changing which option, alternative or
-mapping label is correct, or editing typed-gap answers, re-scores existing
-responses on load without clearing drafts, and prose or feedback edits never
-clear learners' drafts. Changing the text of any option, answer-bank entry,
-inline-choice alternative or matching purpose does change the fingerprint and
-clears saved attempts for that exercise on the next visit. When an exercise
-loads with saved responses or a checked flag and a stored fingerprint that
-differs from the current payload fingerprint, the revised policy deletes its
-`responses` and `checked` entries, sets any existing `progress` to
-`in-progress`, stores the new fingerprint, persists the change and informs the
-learner in `#exercise-feedback` that previous answers were cleared. Because
-Home reads stored `progress` without loading per-exercise answer payloads, a
-revised exercise keeps any stale `completed` count on Home until that exercise
-page is visited. When saved responses exist without a stored fingerprint, the
-legacy policy adopts and persists the current fingerprint without discarding
-the learner's attempt. Input and submit store the current fingerprint; Reset
-removes it.
+Each exercise's [structural fingerprint](agrarian_builder/fingerprint.py) describes its
+scored controls and lets the browser clear incompatible saved attempts on the next visit.
+[exercises.js](static/exercises.js) describes the handling of changed and older attempts.
 
 Changing a front-matter title or module `order` preserves identity when the
 explicit module ID is retained. Moving unchanged subsections/exercises within

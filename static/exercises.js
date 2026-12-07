@@ -57,9 +57,14 @@
     }
   }
 
+  /* Merge progress, responses, checked flags and fingerprints by exercise.
+     Mark this exercise unsaved and read the latest stored module state.
+     Overlay all unsaved exercises' entries or deletions, write the merged
+     state, clear the unsaved set and replace the in-memory records in place.
+     A read or write failure retains unsaved work for partial navigation within
+     the module and back/forward-cache restores. The next successful write
+     flushes it together. A full page load or move to another module discards it. */
   function persist(exerciseId) {
-    // Track every touched exercise until a write succeeds so failed writes
-    // survive refreshes and flush together once storage recovers.
     unsaved.add(exerciseId);
     const fresh = readStoredState(siteData.module);
     if (fresh === null) return;
@@ -75,9 +80,11 @@
     }
   }
 
+  /* Storage events and persisted pageshow restores refresh other exercises
+     and their progress counts. The mounted form stays authoritative for its
+     exercise, including its controls and feedback, and unsaved attempts stay
+     in memory until a write succeeds. */
   function refreshModules(modules) {
-    // Keep the mounted form and any unsaved attempts authoritative in this tab
-    // while adopting state written in other tabs or before a bfcache restore.
     for (const module of modules) {
       const fresh = readStoredState(module);
       if (fresh === null) continue;
@@ -337,8 +344,14 @@
       }
     }
 
-    // Clear stale attempts when an exercise's scored response structure changed,
-    // while grandfathering legacy saved responses that pre-date fingerprints.
+    /* A saved response or checked flag with a mismatched fingerprint belongs
+       to an earlier structure. Clear responses and checked status, set any
+       existing progress to in-progress, store the new fingerprint and persist.
+       Tell the learner in #exercise-feedback after restoring the form.
+       Home reads stored progress without loading answer payloads, so a stale
+       completed count remains until this exercise is visited. A legacy
+       response with no stored fingerprint adopts the current one and persists
+       it while retaining the attempt. */
     const hasAttempt = Object.hasOwn(state.responses, exerciseId) || Boolean(state.checked[exerciseId]);
     const storedFingerprint = state.fingerprints[exerciseId];
     let revised = false;
@@ -356,9 +369,11 @@
       persist(exerciseId);
     }
 
-    // Recreate feedback from responses and the checked flag instead of storing
-    // per-question results. Checked attempts use the current key when a form
-    // returns; an unchecked draft restores without revealing feedback.
+    /* Recreate feedback from responses and the checked flag. On load,
+       re-score checked attempts with the current answer key and persist only
+       if the recomputed progress differs. An unchecked draft restores with
+       its feedback hidden. Changes to answer mappings or typed expected
+       answers re-score existing attempts while keeping the drafts. */
     restoreAnswers(state.responses[exerciseId] || {});
     if (state.checked[exerciseId]) {
       const correct = showResult(selectedAnswers());
@@ -373,6 +388,7 @@
     }
     updateStatus();
 
+    /* Input and submit store the current fingerprint. Reset removes it. */
     form.addEventListener("input", () => {
       // Editing starts a new attempt: keep the draft, discard the old result
       // and require another Check before the exercise can count as completed.

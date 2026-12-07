@@ -1,8 +1,15 @@
 """Derive structural fingerprints from scored exercise responses.
 
-Fingerprints summarise the scored response contract of an exercise so the
-browser can detect when saved responses no longer correspond to the authored
-controls. This module reads semantic ``Exercise`` objects and plain-text labels;
+Each answer payload carries a 16-character digest of its scored responses:
+their IDs, kinds, source labels, plain-text prompts and plain-text options.
+Changes to option, answer-bank, inline-alternative or matching-purpose text
+change the digest, so the browser can clear incompatible attempts on the next
+visit. Option correctness, bank and matching label mappings, typed-gap answers,
+feedback, surrounding prose, worked models and titles are excluded. The
+browser can therefore re-score checked attempts after an answer-key change and
+retain drafts through prose and feedback edits.
+
+This module reads semantic ``Exercise`` objects and plain-text labels;
 it does not parse Markdown, construct the course manifest or render HTML.
 """
 
