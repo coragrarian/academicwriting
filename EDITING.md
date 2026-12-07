@@ -1,5 +1,18 @@
 # Edit the course
 
+## Words you will see
+
+| Word | Meaning |
+| --- | --- |
+| Repository | The project on GitHub that holds the files for the course. |
+| File and folder | A file holds content such as text or a photo. A folder groups files and other folders. |
+| Markdown | The text format of the exercise files. Signs such as `#` give the text its layout. |
+| Heading | A title on its own line. The number of `#` signs gives its level. |
+| Commit | A saved change with a short message about what you changed. |
+| `main` | The primary copy of the repository, also called the main branch. It supplies the live course. |
+| Actions | The GitHub tab that shows workflows (sets of automatic steps) and their results. |
+| ID | A name in an `id:` line that keeps a module, subsection or exercise tied to its address. |
+
 ## What you can change
 
 | What | Where |
@@ -7,44 +20,45 @@
 | Exercises and module text | `exercises/<module>.md`. Each file contains one module. |
 | The team list on About | [people.yml](people.yml) |
 | Portraits | `static/people/` |
-| About page wording | [templates/about.html](templates/about.html). This file uses HTML, the text and tags that describe a web page. Change only the wording between tags. |
+| About page wording | [templates/about.html](templates/about.html). It uses HTML (text and tags that describe a web page). Change only the wording between the tags. |
 
-Ask a developer about changes elsewhere. Every `.md` file inside `exercises/` becomes a module, so keep notes and drafts outside that folder. The software displays the purposes in the first Introduction exercise in the fixed order D, B, A, C.
+Ask a developer about changes elsewhere. Every `.md` file in `exercises/` becomes a module. Keep notes and drafts outside that folder. The software shows the purposes in the first Introduction exercise in the order D, B, A, C.
 
 ## Make a change on GitHub
 
-A **commit** saves a change with a short message. The **`main` branch** is the repository's primary copy and supplies the live course.
+You need write access to save a change directly to `main`. If GitHub offers **Fork this repository** (make a separate copy under your account), ask a maintainer to arrange access.
 
-1. Open the file on GitHub. Make sure you are viewing the `main` branch.
-2. Click the pencil button above the file to open the editor.
-3. Make your changes and check the **Preview** tab. It shows the Markdown layout. The course website adds the interactive controls.
-4. Click **Commit changes...**. In **Commit message**, say what you changed. Select the option to commit directly to `main` and click **Commit changes**.
-
-You need write access to commit directly. If GitHub offers **Fork this repository**, ask a maintainer to arrange access. A fork is a separate copy under your account.
+1. On the repository's **Code** tab, select `main` in the menu above the list of files.
+2. Open the file you want to change.
+3. Click the pencil above the file to open the editor.
+4. Make your change in the text box.
+5. Click **Preview** to check the Markdown layout. The course website adds the controls learners use.
+6. Click **Commit changes...**.
+7. Write a short description in **Commit message**.
+8. Select the option to commit directly to `main`.
+9. Click **Commit changes**.
 
 ## How a module file is organised
 
-**Front matter** is the block between the two `---` lines at the top of a module file.
+The settings block at the top of the file is between the two `---` lines.
 
-| Field | What you enter |
+| Line | What you enter |
 | --- | --- |
-| `id` | A unique name for the module's address. Use lowercase letters and digits, with single hyphens between words. Keep an existing value. |
-| `title` | The displayed module name. Use the same text in the module heading. |
-| `order` | A whole number for where the module appears. Lower numbers go first. If two modules share a number, their `id` values decide the order. The default is zero. |
-| `summary` | A short optional description for the course home page. |
-
-A **heading** is a title on its own line. The number of `#` signs gives its level.
+| `id` | A unique name for the module's address. Use lowercase letters and digits, with single hyphens between words. Keep an existing ID. |
+| `title` | The name learners see. Use the same text in the module heading. |
+| `order` | A whole number. Lower numbers go first. If two modules share a number, their IDs decide the order. If you leave out the line, the number is zero. |
+| `summary` | A short description for the course home page. You can leave it out. |
 
 | Heading | What it starts |
 | --- | --- |
-| `#` | The module. Use it once. |
-| `##` | A subsection. A module needs at least one. |
+| `#` | The module. Use this heading once. |
+| `##` | A subsection. Every module needs at least one. |
 | `###` | An exercise within a subsection. |
-| `####` | An `Item` with its own questions, or a worked `Model`. |
+| `#### Item` | A part of an exercise with questions for the learner to answer. |
+| `#### Model` | A worked example the learner can read before answering. |
 
-Put a separate `<!-- agrarian` comment with an `id:` line directly beneath each subsection or exercise heading. Blank lines may separate the heading and comment. The comment keeps learners' saved answers attached to the right exercise when headings change. Give each exercise a different ID within its subsection, and each subsection a different ID within its module.
-
-Start a paragraph with `**Instructions:**` to show it as instructions. Here is a complete module with front matter, headings and their comments.
+Put a separate `<!-- agrarian` comment (a note the course reads) with an `id:` line directly below each subsection or exercise heading.
+You can leave blank lines between the heading and the comment. Keep this ID to attach learners' saved answers to the same exercise when the heading changes. Give each subsection a different ID within its module. Give each exercise a different ID within its subsection. Start a paragraph with `**Instructions:**` to show it as instructions. The complete example shows the settings, headings, ID comments and instructions.
 
 ```markdown agrarian module valid
 ---
@@ -78,7 +92,7 @@ id: identify-the-abstract
 
 ## Templates to copy
 
-Put these examples inside an exercise, below its `id:` comment. Each `[x]` marks a correct answer.
+Put a template below the exercise's ID comment. Each `[x]` marks a correct answer.
 
 ### Single choice
 
@@ -105,7 +119,7 @@ The learner sees tick boxes and selects every correct answer.
 
 ### Inline choice
 
-The learner sees a drop-down list inside a sentence. Use two alternatives separated by `|`. Put any longer wording inside the marked alternative. The other alternative can be one word, or `was`, `were`, `has`, `have` or `had` followed by one word.
+The learner sees a drop-down list in a sentence. Separate two alternatives with `|`. Put any longer wording inside the part marked as correct. The other alternative can be one word, or `was`, `were`, `has`, `have` or `had` followed by one word.
 
 ```markdown agrarian exercise valid
 > Soil moisture <mark class="correct-answer">was measured daily</mark> | declined.
@@ -113,7 +127,7 @@ The learner sees a drop-down list inside a sentence. Use two alternatives separa
 
 ### Gaps with an answer bank
 
-The learner chooses from the answer bank at each blank. Give every blank a different label. Mark each correct entry with its label. Leave extra choices unlabelled.
+The learner chooses from the answer bank at each blank. Give every blank a different letter or number. Highlight that same letter or number next to the correct entry. Leave extra choices unlabelled.
 
 ```markdown agrarian exercise valid
 **Instructions:** Pick a word for each gap.
@@ -129,7 +143,7 @@ The learner chooses from the answer bank at each blank. Give every blank a diffe
 
 ### Typed gaps
 
-The learner types into the blank. The course ignores extra spaces and differences in capitalisation. Give every answer a marked label.
+The learner types into the blank. The course ignores extra spaces and differences in capitalisation. Give every answer a highlighted letter or number.
 
 ```markdown agrarian exercise valid
 <!-- agrarian
@@ -147,7 +161,7 @@ interaction: typed-gap
 
 ### Matching
 
-The learner sees a table and chooses a label for each purpose. Give every table row its own label and one matching purpose. Write `\|` for a literal vertical bar inside a table cell.
+The learner sees a table and chooses a label for each purpose. Give every row its own label and one matching purpose. Write `\|` to put a vertical bar inside a table cell.
 
 ```markdown agrarian exercise valid
 **Instructions:** Match each purpose to a sentence.
@@ -165,7 +179,7 @@ The learner sees a table and chooses a label for each purpose. Give every table 
 
 ### Feedback
 
-The learner sees the shared message after checking, and the message for the selected option. Put shared feedback before the first `#### Item`. For an Item's own feedback, put the comment directly under its heading, before the question.
+After checking an answer, the learner sees the shared message and the message for the selected option. Put shared feedback before the first `#### Item`. Put an Item's own feedback comment directly below its heading, before its question.
 
 ```markdown agrarian exercise valid
 <!-- agrarian
@@ -185,7 +199,7 @@ feedback:
 
 ### Worked model
 
-The learner sees the worked answer before answering their own question. The model is outside the score.
+The learner sees the worked answer before answering their own question. The course leaves the worked example out of the score.
 
 ```markdown agrarian exercise valid
 **Instructions:** Use the model to distinguish a procedure from a finding.
@@ -205,137 +219,183 @@ Which sentence describes a procedure?
 
 ## Common edits
 
+For an existing file, start in GitHub's editor. Commit your change when you finish a recipe.
+
 ### Fix a typo
 
-1. Find the text and correct it in place.
+1. Correct the typo in the text box.
 2. Check the surrounding paragraph or answer in **Preview**.
 
-A typo fix in ordinary prose keeps saved answers. A typo fix in an answer choice clears the exercise's saved answers on the learner's next visit.
+A prose typo fix keeps saved answers, and a fix in an answer choice clears the exercise's saved answers on the learner's next visit.
 
 ### Change the correct answer
 
-1. In a choice list, move `[x]` to the correct option. For a labelled gap or matching question, update the mapping label while keeping the option text and order.
-2. Check that the answer markers and any feedback agree with the new answer.
+1. For a choice list, move `[x]` to the correct option. For a labelled gap or matching question, change the letter or number inside the highlighted answer. Keep the option text and order.
+2. Check the answer markers against the answers you want to accept.
+3. Check the feedback against the same answers.
 
-Saved drafts stay when you change only the answer key, and checked answers are scored again. Changing from single choice to multi-select or back clears saved answers.
+Switching between single choice and multi-select clears saved answers. If you change only the answer key, saved drafts stay and the course scores checked answers again on the next visit.
 
 ### Reword instructions or feedback
 
-1. Edit the wording after `**Instructions:**`, or the message text inside the feedback comment.
-2. Keep the feedback labels, spacing before each line and comment boundaries intact.
+1. Edit the wording after `**Instructions:**` or inside the feedback comment, keeping the feedback labels, spaces at the start of each line and the comment's opening and closing lines.
 
 Saved answers stay.
 
 ### Add an exercise at the end of a subsection
 
-1. At the end of the subsection, add the next `### Exercise N` heading and its own `id:` comment. Start a subsection's numbering at 1.
-2. Paste a response template and adapt its instructions, options and feedback.
+1. Type the next `### Exercise N` heading at the end of the subsection, starting at `Exercise 1` if it is the first.
+2. Add a new ID comment below the heading.
+3. Paste a template for the kind of question you want.
+4. Adapt its instructions, options and feedback for your exercise.
 
 Saved answers for existing exercises stay.
 
 ### Insert an exercise in the middle
 
-1. Renumber the later `Exercise N` headings in that subsection. Keep their existing `id:` lines.
-2. Add the new numbered heading and give it a new descriptive ID such as `identify-the-procedure`. Paste and adapt a response template.
+1. Renumber the later `Exercise N` headings in that subsection, keeping their existing `id:` lines.
+2. Type the new numbered heading in the space you made.
+3. Add an ID comment with a new descriptive ID such as `identify-the-procedure`.
+4. Paste a template for the kind of question you want.
+5. Adapt the template for your exercise.
 
 Saved answers stay with the original exercises when their IDs stay with them.
 
 ### Add a subsection
 
-1. Add a `##` heading to the module and put a new `id:` comment directly below it.
-2. Add introduction text and any exercises. Start at `Exercise 1` if you use numbered headings.
+1. Add a `##` heading to the module.
+2. Add a new ID comment directly below it.
+3. Type your introduction below the comment.
+4. Add any exercises, starting at `Exercise 1` if you use numbered headings.
 
 Saved answers in existing subsections stay.
 
 ### Add a module
 
-1. Create a `.md` file in `exercises/` using the complete module example. Choose a new module ID, a title and its place in the sequence.
-2. Give it a matching `#` heading and at least one `##` subsection. Give each new subsection and exercise its own ID.
+1. Open the `exercises/` folder on `main`.
+2. Open **Add file**.
+3. Choose **Create new file**.
+4. Enter a filename ending in `.md`.
+5. Paste the complete module example.
+6. Fill in a new module ID, the title and the number for its place in the course.
+7. Make the `#` heading match the title at the top.
+8. Write your first `##` subsection using the example as a guide.
+9. Give each new subsection and exercise its own ID.
 
 Saved answers in the existing modules stay.
 
 ### Remove an exercise
 
-1. Delete the exercise heading and everything in its block, up to the next exercise or subsection heading, or the end of the file.
-2. Renumber later `Exercise N` headings in the subsection. Keep their `id:` lines.
+1. Select the exercise heading and everything below it up to the next exercise heading, the next subsection heading or the end of the file.
+2. Delete the selected text.
+3. Renumber the later `Exercise N` headings in the subsection, keeping their `id:` lines.
 
-The deleted exercise's saved answers remain in the learner's browser and are ignored by the course.
+The deleted exercise's answers stay in the learner's browser and the course ignores them.
 
 ### Add a team member or portrait
 
-1. Open `people.yml`. Replace a complete `- placeholder: true` entry with a `- name: Public Name` entry. Follow an existing entry for the spacing of optional `role` and `affiliation` lines.
-2. For a portrait, upload the image to `static/people/`. Then add `portrait: people/filename.jpg` under the person's name. A profile address in `profile_url` must begin with `https://`.
+1. For a portrait, open the `static/people/` folder on `main`.
+2. Open **Add file**.
+3. Choose **Upload files**.
+4. Select the image using **choose your files**.
+5. Commit the upload directly to `main`.
+6. Open `people.yml` for editing. Start here if you are adding a name only.
+7. To add a name, replace a whole anonymous entry (`- placeholder: true`) with `- name: Public Name`, using the person's public name.
+8. To add a role or affiliation, copy the spacing of the optional `role` or `affiliation` lines from an existing entry.
+9. For a portrait, add `portrait: people/filename.jpg` under the person's name, using the uploaded file's name.
+10. If you add a profile address in `profile_url`, use one that begins with `https://`.
 
 Team changes keep all saved answers.
 
 ## Protect learners' saved work
 
-1. Never edit or delete the `id:` line of a heading you keep.
-2. Give a new exercise or subsection its own ID.
-3. Changing the text of any option, answer-bank entry, inline alternative or matching purpose clears learners' saved answers for that exercise on their next visit. This includes typo fixes.
+1. Keep the `id:` line of each heading you keep.
+2. Give each new exercise or subsection its own ID.
+3. Before editing the text of an option, answer-bank entry, inline alternative or matching purpose, check the effect below. Even a typo fix in that text clears answers for the exercise on the next visit.
 
 | This change | Saved answers |
 | --- | --- |
-| Reword prose, instructions, feedback, a worked model or a heading that keeps its ID | Stay. |
-| Change which answer is correct while keeping the choices and response type, or change a typed answer in the key | Stay. Checked answers are scored again when the learner visits. |
-| Change option text or add, remove or reorder questions, Items or choices | Clear for that exercise on the next visit. The home page updates its completed count after the exercise is visited. |
-| Change the module title or order, or reorder exercises in the same subsection while keeping IDs | Stay. |
+| Reword prose, instructions, feedback, a worked model or a heading that keeps its ID | The answers stay. |
+| Change which answer is correct while keeping the choices and kind of question, or change the answer in a typed key | The answers stay. The course scores checked answers again on the next visit. |
+| Change option text, or add, remove or reorder questions, Items or choices | The answers for that exercise clear on the next visit. The home page then updates its count of completed exercises. |
+| Change a module title or order, or reorder exercises in the same subsection while keeping IDs | The answers stay. |
 | Move an exercise to a different subsection, change an ID or remove an exercise | The course ignores answers saved under the old address. |
 
 ## Publishing
 
-A **workflow** is a set of automatic steps on GitHub. **Actions** is the repository tab that shows workflows and their results. Each commit to `main` starts **Publish Pages** automatically.
+Each commit to `main` starts **Publish Pages**. Allow a few minutes for it to finish. A green mark means your change is live. A red mark means learners still see the previous version.
 
-1. Open **Actions**, select **Publish Pages** and open the run for your commit.
-2. A green result means the changed site was published. A red result means the live site has not changed.
-3. Open the run's **Summary** to see what happened. Allow a few minutes for publishing.
-4. To run publishing again after a temporary failure, select **Publish Pages** in **Actions**, click **Run workflow**, select `main` and click **Run workflow** again.
+1. Open **Actions**.
+2. Select **Publish Pages**.
+3. Open the run with your commit message.
+4. Read **Summary** to see what happened.
+5. Once the mark is green, open the changed page on the [course website](https://coragrarian.github.io/academicwriting/) to read it as a learner would.
+
+### Run publishing again after a temporary failure
+
+1. Open **Actions**.
+2. Select **Publish Pages**.
+3. Click **Run workflow**.
+4. Select `main` in the **Branch** menu.
+5. Click **Run workflow** again.
 
 ### When publishing fails
 
-Read the summary for the file and the affected heading or exercise. Fix the file and commit the correction.
+1. Read **Summary** for the affected file and heading or exercise. A location like `research_team[1]` means the first entry in `research_team`.
+2. Correct the entry or section using the table below.
+3. Commit the correction.
 
 | Message (as shown) | What it means | How to fix it |
 | --- | --- | --- |
-| `publication requires front matter with id and title` | The opening block is missing. | Copy the front matter from the complete module example and fill in its fields. |
-| `level-one title … must equal front matter title …` | The module name appears in two different forms. | Make the `#` heading text match the `title` at the top. |
+| `publication requires front matter with id and title` | The opening settings block is missing. | Copy it from the complete module example and fill in its lines. |
+| `level-one title … must equal front matter title …` | The same module has two names. | Make the `#` heading match the `title` at the top. |
 | `publication requires an explicit subsection id` | A subsection is missing its ID comment. | Add the comment directly under the `##` heading. |
 | `publication requires an explicit exercise id` | An exercise is missing its ID comment. | Add the comment directly under the `###` heading. |
-| `exercise number must equal its position …` | The number in the title disagrees with the exercise's position in the subsection. | Renumber the headings from 1 and keep the ID comments with their exercises. |
-| `duplicate exercise id … within subsection` | Two exercises share an ID. | Give the new exercise another ID and keep the older exercise's ID. |
+| `exercise number must equal its position …` | The heading has the wrong exercise number. | Renumber the headings from 1 and keep each ID comment with its exercise. |
+| `duplicate exercise id … within subsection` | Two exercises share an ID. | Give the new exercise a different ID and keep the older exercise's ID. |
 | `choice list has no correct answer` | All options are unchecked. | Mark the correct option or options with `[x]`. |
-| `gap […] has no canonical answer` | A blank has no marked answer for its label. | Add a corresponding marked label to the answer bank or key. |
-| `feedback references unknown option …` | The feedback names a letter that is absent from the choices. | Match the feedback letters to the letters in the choice list. |
+| `gap […] has no canonical answer` | No marked answer matches the letter or number of a blank. | Add the matching highlighted letter or number to an answer in the bank or key. |
+| `feedback references unknown option …` | The feedback names a letter missing from the choices. | Match the feedback letters to the letters in the choice list. |
 | `malformed YAML: …` | The course check could not read the settings or a comment. | Check the indicated line for repeated fields, missing punctuation and spacing. Compare it with a template. |
+| `a placeholder must contain only placeholder: true` | An anonymous entry also has a name or other lines. | Replace the whole entry with a named one or keep only `- placeholder: true`. |
+| `a named entry requires name` | A public entry is missing a name. | Add the person's public name in `name`. |
+| `unknown field …` | An entry uses a field name the course does not recognise. | Compare it with an existing entry and correct or remove the field. |
+| `portrait … must be a file inside static/` | The course cannot use the portrait at that address. | Put the photo in `static/people/` and use its exact name after `portrait: people/`. |
+| `profile_url must start with https://` | The profile address has the wrong beginning. | Use an address that begins with `https://` or remove the `profile_url` line. |
 
-Ask a developer if the table does not explain the red result, or if the failure is in **Check every page and exercise** or **Check every exercise in a browser**.
+You can fix a red result in **Check the course files** using this table. Ask a developer if the table does not explain the message, or if a later step fails, such as **Check every page and exercise** or **Check every exercise in a browser**.
 
 ## Previewing on your own computer (optional)
 
-1. Install uv, the tool that runs the course builder. Use the appropriate command below. [Official uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/#standalone-installer)
+You never need this to edit or publish on GitHub. Edits and previews on your computer stay on your computer.
 
-   On Windows, use PowerShell.
+1. Install uv (the tool that runs the course builder) with the command for your computer. [Official uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/#standalone-installer)
+
+   On Windows, run this in PowerShell.
 
    ```sh
    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
    ```
 
-   On macOS or Linux, use this command.
+   On macOS or Linux, run this in a terminal (a window for typing commands).
 
    ```sh
    curl -LsSf https://astral.sh/uv/install.sh | sh
    ```
 
-2. In the repository, open **Code** and choose **Download ZIP**. Unpack the file. You can also use GitHub Desktop to get the files.
-3. Open a terminal, where you can type commands, in the folder that contains `people.yml`. Run:
+2. Open **Code** on the main page of the repository.
+3. Choose **Download ZIP**. You can also use GitHub Desktop to get the files.
+4. Unpack the downloaded ZIP file to a folder.
+5. Open a terminal in the folder that contains `people.yml`.
+6. Run this command.
 
    ```sh
    uv run --frozen --no-dev agrarian preview
    ```
 
-   The first run downloads the libraries and, if needed, Python. The preview opens in your browser. Press Ctrl+C in the terminal to stop it.
+   The first run downloads the libraries and, if needed, Python. The preview opens in your browser.
 
-Editing and previewing on your computer does not publish anything.
+7. Press Ctrl+C in the terminal when you want to stop the preview.
 
 ## Further reference
 
