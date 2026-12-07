@@ -1,4 +1,8 @@
-"""Separate canonical regressions from independent authoring-contract proofs."""
+"""Separate canonical regressions from independent authoring-contract proofs.
+
+The four modules in tests/fixtures/snapshot form a frozen compiler fixture.
+Its contents stay fixed when editors change the course in exercises/.
+"""
 
 import os
 from pathlib import Path
