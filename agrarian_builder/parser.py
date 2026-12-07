@@ -41,6 +41,7 @@ from .model import (
     ResponseKind,
     Section,
 )
+from .paths import RESERVED_MODULE_IDS
 
 
 class SourceError(ValueError):
@@ -51,13 +52,19 @@ class SourceError(ValueError):
     """
 
 
-MARK = r'<mark\s+class=["\']correct-answer["\']\s*>(.*?)</mark>'
+MARK_OPEN = r'<mark\s+class=["\']correct-answer["\']\s*>'
+MARK_OPEN_RE = re.compile(MARK_OPEN, re.IGNORECASE)
+MARK_CLOSE = r"</mark>"
+MARK = rf"{MARK_OPEN}(.*?){MARK_CLOSE}"
 MARK_RE = re.compile(MARK, re.IGNORECASE | re.DOTALL)
 LABEL = r"(?:[0-9]+|[A-Za-z]+)"
 # Prefer a label after the blank when both sides contain brackets: a citation
 # such as "Reddy et al. [8] __________ [B]" is not a gap labelled 8.
 GAP_RE = re.compile(rf"_{{3,}}\s*\[({LABEL})\]|\[({LABEL})\]\s*_{{3,}}(?!_)(?!\s*\[{LABEL}\])")
-TASK_RE = re.compile(r"^\s*\[([ xX])\]\s*(.+)$", re.DOTALL)
+TASK_RE = re.compile(
+    r"^\s*\[(?P<mark>[ xX])\]\s*(?P<text>(?:(?=(?P<key>[a-zA-Z])\)\s+))?.+)$",
+    re.DOTALL,
+)
 ITEM_RE = re.compile(rf"Item\s+({LABEL})", re.IGNORECASE)
 DECLARATIONS = {
     "answer bank": "bank",
@@ -65,17 +72,30 @@ DECLARATIONS = {
     "purposes": "matching",
     "endings": "matching",
 }
+DECLARATION_SUGGESTIONS = {
+    "answer bank": "**Answer bank:**",
+    "answer key": "**Answer key:**",
+    "answers": "**Answer bank:** or **Answer key:**",
+    "purposes": "**Purposes:**",
+    "purpose": "**Purposes:**",
+    "endings": "**Endings:**",
+    "ending": "**Endings:**",
+}
 WORD = r"[\w][\w'’/-]*"
 # Unmarked alternatives in the canonical inline syntax are one word or
 # an auxiliary plus a word. A longer unmarked phrase has no explicit boundary.
 PLAIN = rf"(?:(?:was|were|has|have|had)\s+)?{WORD}"
 INLINE_RE = re.compile(
-    rf"(?P<left>{MARK})\s*\|\s*(?P<right_plain>{PLAIN})"
-    rf"|(?P<left_plain>{PLAIN})\s*\|\s*(?P<right>{MARK})",
+    rf"{MARK_OPEN}(?P<left>.*?){MARK_CLOSE}\s*\|\s*(?P<right_plain>{PLAIN})"
+    rf"|(?P<left_plain>{PLAIN})\s*\|\s*{MARK_OPEN}(?P<right>.*?){MARK_CLOSE}",
     re.IGNORECASE | re.DOTALL,
 )
 INSTRUCTION_RE = re.compile(r"^\*\*Instructions:\*\*\s*", re.IGNORECASE)
 AGRARIAN_RE = re.compile(r"\s*<!--\s*agrarian\s*\n(.*?)-->\s*", re.DOTALL)
+COMMENT_RE = re.compile(r"<!--((?:(?!-->).)*)-->", re.DOTALL)
+PURE_COMMENT_RE = re.compile(r"\s*<!--(?:(?!-->).)*-->\s*", re.DOTALL)
+METADATA_PREFIX_RE = re.compile(r"\s*<!--\s*agrarian", re.IGNORECASE)
+METADATA_FIELD_RE = re.compile(r"^\s*(?:id|interaction|feedback)\s*:", re.MULTILINE)
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -125,6 +145,34 @@ def _yaml_mapping(source: str, context: str) -> dict[str, object]:
     return value
 
 
+def _is_metadata_like_comment(raw: str) -> bool:
+    """Report whether an HTML comment looks like an agrarian metadata block."""
+    if METADATA_PREFIX_RE.match(raw):
+        return True
+    stripped = raw.strip()
+    if not stripped.startswith("<!--"):
+        return False
+    body = stripped[4:].removesuffix("-->")
+    return METADATA_FIELD_RE.search(body) is not None
+
+
+def _validate_comment_syntax(raw: str, context: str) -> None:
+    """Reject metadata-like comments that do not match the exact agrarian form."""
+    if _is_metadata_like_comment(raw) and AGRARIAN_RE.fullmatch(raw) is None:
+        raise SourceError(
+            f"{context}: unrecognised metadata comment; write <!-- agrarian on its own line"
+        )
+
+
+def _check_exercise_html_comment_block(raw: str, context: str) -> None:
+    """Reject exercise HTML blocks that mix comments with other markup."""
+    if PURE_COMMENT_RE.fullmatch(raw) is None:
+        raise SourceError(
+            f"{context}: HTML block containing a comment is not supported; "
+            "remove the comment or the block"
+        )
+
+
 def _metadata(raw: str, context: str) -> Metadata:
     """Validate one ``agrarian`` comment without deciding where it applies.
 
@@ -137,7 +185,9 @@ def _metadata(raw: str, context: str) -> Metadata:
     """
     match = AGRARIAN_RE.fullmatch(raw)
     if match is None:
-        raise SourceError(f"{context}: malformed agrarian metadata comment")
+        raise SourceError(
+            f"{context}: unrecognised metadata comment; write <!-- agrarian on its own line"
+        )
     data = _yaml_mapping(match.group(1), f"{context}, agrarian metadata")
     unknown = set(data) - {"interaction", "feedback"}
     if unknown:
@@ -229,13 +279,20 @@ class Heading:
     end: int
 
 
+def _line_map(token: Token) -> tuple[int, int]:
+    """Return the source-line range that ``markdown-it`` attaches to block tokens."""
+    if token.map is None or len(token.map) != 2:
+        raise RuntimeError(f"Expected source line map on {token.type!r} token")
+    return token.map[0], token.map[1]
+
+
 def _headings(tokens: list[Token]) -> list[Heading]:
     result = []
     for index, token in enumerate(tokens):
         if token.type == "heading_open":
-            assert token.map is not None
+            start, end = _line_map(token)
             title = re.sub(r"<[^>]+>", "", tokens[index + 1].content).strip()
-            result.append(Heading(int(token.tag[1]), title, *token.map))
+            result.append(Heading(int(token.tag[1]), title, start, end))
     return result
 
 
@@ -258,16 +315,29 @@ def _heading_identities(
             scope = {key: value for key, value in scope.items() if key < level}
             scope[level] = tokens[index + 1].content
             heading = token
-        if token.type != "html_block" or not re.match(
-            r"\s*<!--\s*agrarian\b", token.content
-        ):
             continue
         context = ", ".join([
             source_path, *(title for level, title in scope.items() if level >= 2)
         ])
+        if token.type == "inline":
+            for child in token.children or ():
+                if child.type == "html_inline" and "<!--" in child.content:
+                    _validate_comment_syntax(child.content, context)
+            continue
+        if token.type != "html_block" or "<!--" not in token.content:
+            continue
+        if PURE_COMMENT_RE.fullmatch(token.content) is None:
+            closed = list(COMMENT_RE.finditer(token.content))
+            if closed:
+                for comment in closed:
+                    _validate_comment_syntax(comment.group(0), context)
+            else:
+                _validate_comment_syntax(token.content, context)
+            continue
+        _validate_comment_syntax(token.content, context)
         match = AGRARIAN_RE.fullmatch(token.content)
         if match is None:
-            raise SourceError(f"{context}: malformed agrarian metadata comment")
+            continue
         data = _yaml_mapping(match.group(1), f"{context}, agrarian metadata")
         if "id" not in data:
             continue
@@ -289,9 +359,10 @@ def _heading_identities(
             raise SourceError(
                 f"{context}: heading id must be a nonempty lowercase URL-safe slug"
             )
-        assert heading.map is not None and token.map is not None
-        identities[heading.map[0]] = identifier
-        for line in range(*token.map):
+        heading_start, _ = _line_map(heading)
+        token_start, token_end = _line_map(token)
+        identities[heading_start] = identifier
+        for line in range(token_start, token_end):
             lines[line] = "\n"
     return identities
 
@@ -340,14 +411,115 @@ def _table_rows(tokens: list[Token]) -> list[list[str]]:
     return rows
 
 
+def _declaration_plain_text(text: str) -> str:
+    """Strip emphasis markers, surrounding whitespace and one trailing colon."""
+    plain = text.replace("*", "").replace("_", "").strip()
+    return plain.removesuffix(":").strip().casefold()
+
+
+def _declaration_suggestion(text: str) -> str | None:
+    """Return the canonical form for a declaration or near-miss heading/paragraph."""
+    return DECLARATION_SUGGESTIONS.get(_declaration_plain_text(text))
+
+
 def _declaration(chunk: list[Token]) -> str | None:
     if chunk[0].type == "heading_open" and chunk[0].tag == "h4":
-        return DECLARATIONS.get(chunk[1].content.casefold())
+        return "bank" if chunk[1].content.strip().casefold() == "answer bank" else None
     if chunk[0].type == "paragraph_open":
         match = re.fullmatch(r"\*\*(.+?):\*\*", chunk[1].content.strip())
         if match:
             return DECLARATIONS.get(match.group(1).casefold())
     return None
+
+
+def _inline_text_without_code(token: Token) -> str:
+    """Reconstruct inline prose while replacing inline code spans with a sentinel."""
+    parts: list[str] = []
+    for child in token.children or ():
+        if child.type == "code_inline":
+            parts.append("\x00")
+        elif child.type in {"softbreak", "hardbreak"}:
+            parts.append("\n")
+        else:
+            parts.append(child.content)
+    return "".join(parts)
+
+
+def _item_first_inline(tokens: list[Token], start: int) -> Token | None:
+    """Return the first direct paragraph inline token of a list item."""
+    depth = 0
+    for index in range(start, len(tokens)):
+        token = tokens[index]
+        depth += token.nesting
+        if depth == 0:
+            return None
+        if depth == 2 and token.type == "inline" and tokens[index - 1].type == "paragraph_open":
+            return token
+    return None
+
+
+def _reject_nested_or_non_bullet_tasks(chunk: list[Token], context: str) -> None:
+    """Reject task-list items inside ordered lists, blockquotes or nested lists."""
+    stack: list[str] = []
+    for index, token in enumerate(chunk):
+        if token.type == "list_item_open" and stack != ["bullet_list_open"]:
+            first = _item_first_inline(chunk, index)
+            if first is not None and TASK_RE.fullmatch(_inline_text_without_code(first)):
+                raise SourceError(f"{context}: task-list answers must be a top-level bullet list")
+        if token.nesting == 1:
+            stack.append(token.type)
+        elif token.nesting == -1 and stack:
+            stack.pop()
+
+
+def _validate_overview(markdown: MarkdownIt, source: str, context: str) -> None:
+    """Reject answer syntax, declarations and metadata outside exercises."""
+    tokens = markdown.parse(source)
+    construct: str | None = None
+    for chunk in _chunks(tokens):
+        if chunk[0].type in {"fence", "code_block"}:
+            continue
+        if chunk[0].type == "paragraph_open":
+            text = _inline_text_without_code(chunk[1])
+            if _declaration(chunk) is not None or _declaration_suggestion(text) is not None:
+                construct = "answer declaration"
+                break
+        for index, token in enumerate(chunk):
+            if token.type in {"fence", "code_block"}:
+                continue
+            if token.type == "html_block":
+                if re.search(r"<!--\s*agrarian\b", token.content):
+                    construct = "metadata comment"
+                    break
+                if MARK_OPEN_RE.search(token.content):
+                    construct = "answer marker"
+                    break
+            elif token.type == "list_item_open":
+                first = _item_first_inline(chunk, index)
+                if first is not None and TASK_RE.fullmatch(_inline_text_without_code(first)):
+                    construct = "task-list answer"
+                    break
+            elif token.type == "inline":
+                text = _inline_text_without_code(token)
+                if any(
+                    child.type == "html_inline"
+                    and re.search(r"<!--\s*agrarian\b", child.content)
+                    for child in token.children or ()
+                ):
+                    construct = "metadata comment"
+                    break
+                if MARK_OPEN_RE.search(text):
+                    construct = "answer marker"
+                    break
+                if GAP_RE.search(text):
+                    construct = "labelled gap"
+                    break
+        if construct is not None:
+            break
+    if construct is not None:
+        raise SourceError(
+            f"{context}: {construct} outside an exercise; move it under a ### exercise heading"
+        )
 
 
 @dataclass
@@ -535,22 +707,17 @@ class _ContentParser:
                 raise SourceError(
                     f"{self.context}: inline choices require exactly two alternatives"
                 )
-            correct_left = match.group("left") is not None
-            marked = match.group("left") if correct_left else match.group("right")
-            correct = MARK_RE.fullmatch(marked)
-            assert correct is not None
-            alternatives = (
-                [correct.group(1), match.group("right_plain")]
-                if correct_left
-                else [
-                    match.group("left_plain"),
-                    correct.group(1),
-                ]
-            )
+            left = match.group("left")
+            if left is not None:
+                alternatives = [left, match.group("right_plain")]
+                correct_index = 0
+            else:
+                alternatives = [match.group("left_plain"), match.group("right")]
+                correct_index = 1
             question = self._add(
                 "inline-choice",
                 [
-                    Option(self.markdown.renderInline(text), index == (0 if correct_left else 1))
+                    Option(self.markdown.renderInline(text), index == correct_index)
                     for index, text in enumerate(alternatives)
                 ],
                 label=f"Choice {len(self.questions) + 1}",
@@ -602,7 +769,7 @@ class _ContentParser:
         raw = GAP_RE.sub(replace_gap, raw)
         return self.markdown.renderInline(raw)
 
-    def _matching(self, chunk: list[Token]) -> list[Block]:
+    def _matching(self, chunk: list[Token], bank: _Bank) -> list[Block]:
         """Resolve labelled table entries against purpose or ending mappings.
 
         The table supplies selectable source labels; each mapping supplies a
@@ -613,8 +780,7 @@ class _ContentParser:
         # Markdown tables pad missing cells and discard excess cells. Matching
         # must validate authored boundaries before that normalisation can hide
         # an incomplete or ambiguous answer. Escaped pipes remain cell text.
-        assert chunk[0].map is not None
-        start, end = chunk[0].map
+        start, end = _line_map(chunk[0])
         for line in self.source_lines[start + 2:end]:
             cells = re.split(r"(?<!\\)\|", line.strip())
             if cells and not cells[0]:
@@ -640,13 +806,12 @@ class _ContentParser:
             if identifier in identifiers:
                 raise SourceError(f"{self.context}: duplicate matching entry {identifier}")
             identifiers.append(identifier)
-        assert self.bank is not None
-        unknown = set(self.bank.answers) - set(identifiers)
+        unknown = set(bank.answers) - set(identifiers)
         if unknown:
             raise SourceError(
                 f"{self.context}: matching mapping references unknown entry {sorted(unknown)}"
             )
-        missing = set(identifiers) - set(self.bank.answers)
+        missing = set(identifiers) - set(bank.answers)
         if missing:
             raise SourceError(f"{self.context}: matching entry has no mapping {sorted(missing)}")
         table_html = self.markdown.renderer.render(chunk, self.markdown.options, {})
@@ -655,7 +820,7 @@ class _ContentParser:
                 "html", html=table_html.replace("<table>", '<table class="matching-sentences">')
             )
         ]
-        for index, (answer, text) in enumerate(self.bank.entries, 1):
+        for index, (answer, text) in enumerate(bank.entries, 1):
             if answer is None:
                 raise SourceError(f"{self.context}: matching mappings require labelled entries")
             question = self._add(
@@ -688,26 +853,28 @@ class _ContentParser:
         matching_tables = 0
         for chunk in self.container.chunks:
             kind = chunk[0].type
-            if kind == "html_block" and chunk[0].content.lstrip().startswith("<!--"):
+            if kind == "html_block" and "<!--" in chunk[0].content:
+                _check_exercise_html_comment_block(chunk[0].content, self.context)
                 continue
+            _reject_nested_or_non_bullet_tasks(chunk, self.context)
             if kind == "bullet_list_open":
                 entries = _list_entries(chunk, self.context)
-                tasks = [TASK_RE.fullmatch(entry) for entry in entries]
-                if any(tasks):
-                    if not all(tasks):
+                tasks = [
+                    match
+                    for entry in entries
+                    if (match := TASK_RE.fullmatch(entry)) is not None
+                ]
+                if tasks:
+                    if len(tasks) != len(entries):
                         raise SourceError(f"{self.context}: mixed task and ordinary list entries")
-                    options = []
-                    for task in tasks:
-                        assert task is not None
-                        text = task.group(2)
-                        key = re.match(r"([a-zA-Z])\)\s+", text)
-                        options.append(
-                            Option(
-                                self.markdown.renderInline(text),
-                                task.group(1).lower() == "x",
-                                key.group(1) if key else None,
-                            )
+                    options = [
+                        Option(
+                            self.markdown.renderInline(task.group("text")),
+                            task.group("mark").lower() == "x",
+                            task.group("key"),
                         )
+                        for task in tasks
+                    ]
                     correct_count = sum(option.correct for option in options)
                     keys = [option.key for option in options if option.key]
                     if len(keys) != len(set(keys)):
@@ -723,7 +890,7 @@ class _ContentParser:
                     continue
             if kind == "table_open" and self.bank and self.bank.kind == "matching":
                 matching_tables += 1
-                blocks.extend(self._matching(chunk))
+                blocks.extend(self._matching(chunk, self.bank))
                 continue
             if kind == "paragraph_open" and INSTRUCTION_RE.match(chunk[1].content):
                 blocks.append(
@@ -783,7 +950,14 @@ def _validate_gap_feedback(metadata: Metadata, questions: list[Question], contex
 
 
 def _exercise(
-    markdown: MarkdownIt, source: str, title: str, slug: str, identifier: str, context: str
+    markdown: MarkdownIt,
+    source: str,
+    title: str,
+    slug: str,
+    identifier: str,
+    context: str,
+    *,
+    explicit_id: bool = False,
 ) -> Exercise:
     """Resolve shared declarations and scoped content into one scored exercise.
 
@@ -809,7 +983,7 @@ def _exercise(
         Boundaries, metadata scope, mappings or response structures cannot be
         interpreted according to the supported exercise conventions.
     """
-    exercise = Exercise(title, slug, identifier)
+    exercise = Exercise(title, slug, identifier, explicit_id=explicit_id)
     root = _Container(None, "context")
     containers = [root]
     current = root
@@ -830,6 +1004,16 @@ def _exercise(
             index += 2
             after_declaration = True
             continue
+        if chunk[0].type == "paragraph_open" or (
+            chunk[0].type == "heading_open" and chunk[0].tag == "h4"
+        ):
+            suggestion = _declaration_suggestion(_inline_text_without_code(chunk[1]))
+            if suggestion is not None:
+                text = chunk[1].content.strip()
+                item_context = f"{context}, {current.title or 'exercise'}"
+                raise SourceError(
+                    f"{item_context}: unrecognised declaration {text!r}; write {suggestion}"
+                )
         if chunk[0].type == "heading_open":
             heading = chunk[1].content
             if chunk[0].tag != "h4" or not (ITEM_RE.fullmatch(heading) or heading == "Model"):
@@ -841,11 +1025,13 @@ def _exercise(
             containers.append(current)
             after_declaration = False
         elif chunk[0].type == "html_block" and "<!--" in chunk[0].content:
-            if re.match(r"\s*<!--\s*agrarian\b", chunk[0].content):
+            item_context = f"{context}, {current.title or 'exercise'}"
+            _check_exercise_html_comment_block(chunk[0].content, item_context)
+            if AGRARIAN_RE.fullmatch(chunk[0].content):
                 comments.append(
                     (
                         current,
-                        _metadata(chunk[0].content, f"{context}, {current.title or 'exercise'}"),
+                        _metadata(chunk[0].content, item_context),
                         after_declaration,
                         index,
                     )
@@ -1041,6 +1227,9 @@ def parse_document(
         raise SourceError(f"{source_path}: expected exactly one level-one title")
     title = data["title"] if data else headings[0].title
     slug = data["id"] if data else slugify(document_slug or title)
+    first_heading = headings[1].start if len(headings) > 1 else len(lines)
+    module_overview = "".join(lines[headings[0].end : first_heading])
+    _validate_overview(markdown, module_overview, source_path)
     first_section = next(
         (heading.start for heading in headings if heading.level == 2), len(lines)
     )
@@ -1051,6 +1240,8 @@ def parse_document(
         order=data["order"] if data else 0,
         source_path=source_path,
         summary=data.get("summary") if data else None,
+        front_matter=data is not None,
+        heading_title=headings[0].title,
     )
     current_section = None
     exercise_started = False
@@ -1063,11 +1254,17 @@ def parse_document(
                     f"{source_path}, {heading.title}: duplicate subsection slug {section_slug}"
                 )
             seen_sections.add(section_slug)
+            next_heading = headings[index + 1].start if index + 1 < len(headings) else len(lines)
+            section_overview = "".join(lines[heading.end : next_heading])
+            _validate_overview(markdown, section_overview, f"{source_path}, {heading.title}")
             end = next(
                 (later.start for later in headings[index + 1 :] if later.level <= 3), len(lines)
             )
             current_section = Section(
-                heading.title, section_slug, markdown.render("".join(lines[heading.end : end]))
+                heading.title,
+                section_slug,
+                markdown.render("".join(lines[heading.end : end])),
+                explicit_id=heading.start in identities,
             )
             document.sections.append(current_section)
             exercise_started = False
@@ -1100,6 +1297,7 @@ def parse_document(
                     exercise_slug,
                     identifier,
                     context,
+                    explicit_id=heading.start in identities,
                 )
             )
             exercise_started = True
@@ -1127,8 +1325,9 @@ def discover_documents(source: Path) -> list[Document]:
     Raises
     ------
     SourceError
-        A directory contains no Markdown modules, two files share a module ID,
-        or a module violates the source contract.
+        A directory contains no Markdown modules, a module uses a reserved
+        site ID, two files share a module ID, or a module violates the source
+        contract.
     """
     paths = sorted(source.rglob("*.md")) if source.is_dir() else [source]
     if not paths:
@@ -1139,8 +1338,10 @@ def discover_documents(source: Path) -> list[Document]:
         document = parse_document(
             path.read_text(encoding="utf-8"), path.stem, source_path=str(path)
         )
-        if document.slug == "about":
-            raise SourceError(f"{path}: module id 'about' conflicts with the public About page")
+        if document.slug in RESERVED_MODULE_IDS:
+            raise SourceError(
+                f"{path}: module id {document.slug!r} is reserved for the generated site"
+            )
         if document.slug in seen_ids:
             raise SourceError(
                 f"{path}: duplicate module id {document.slug!r}; also in {seen_ids[document.slug]}"

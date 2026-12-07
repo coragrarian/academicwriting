@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from agrarian_builder.parser import SourceError, discover_documents, parse_document
+from agrarian_builder.paths import RESERVED_MODULE_IDS
 
 MARK = '<mark class="correct-answer">{}</mark>'
 
@@ -184,6 +185,19 @@ def test_discovery_orders_by_metadata_and_rejects_duplicate_ids(tmp_path):
 def test_empty_discovery_fails(tmp_path):
     with pytest.raises(SourceError, match="no Markdown modules"):
         discover_documents(tmp_path)
+
+
+@pytest.mark.parametrize("slug", sorted(RESERVED_MODULE_IDS))
+def test_discovery_rejects_reserved_module_ids_with_source_path(tmp_path, slug):
+    path = tmp_path / "reserved.md"
+    path.write_text(
+        f"---\nid: {slug}\ntitle: Reserved\n---\n"
+        "# Reserved\n\n## Section\n\n### Exercise 1\n\n- [x] Yes\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SourceError) as error:
+        discover_documents(path)
+    assert str(error.value) == f"{path}: module id {slug!r} is reserved for the generated site"
 
 
 def test_context_instructions_and_real_item_boundaries():
@@ -682,3 +696,266 @@ def test_document_validation(source, message):
     with pytest.raises(SourceError, match=message) as error:
         parse_document(source, source_path="broken.md")
     assert "broken.md" in str(error.value)
+
+
+@pytest.mark.parametrize("scope", ["module", "subsection"])
+@pytest.mark.parametrize(
+    ("prose", "construct"),
+    [
+        ("An answer " + MARK.format("yes") + " in prose.", "answer marker"),
+        ("<div>" + MARK.format("yes") + "</div>", "answer marker"),
+        ("Complete __________ [1] here.", "labelled gap"),
+        ("Complete [A] ___ here.", "labelled gap"),
+        ("- [x] Yes\n- [ ] No", "task-list answer"),
+        ("1. [x] Yes\n2. [ ] No", "task-list answer"),
+        ("> - [ ] Unchecked", "task-list answer"),
+        ("- Outer\n  - [x] Nested", "task-list answer"),
+        ("**Answer bank:**", "answer declaration"),
+        ("**Answer key:**", "answer declaration"),
+        ("**Purposes:**", "answer declaration"),
+        ("**Endings:**", "answer declaration"),
+        ("**Answer bank**:", "answer declaration"),
+        ("Answers:", "answer declaration"),
+        ("<!-- agrarian\nfeedback:\n  correct: Well done.\n-->", "metadata comment"),
+        ("Text <!-- agrarian\nfeedback:\n  correct: Well done.\n-->", "metadata comment"),
+    ],
+)
+def test_overview_prose_rejects_answer_syntax_and_metadata_with_context(scope, prose, construct):
+    if scope == "module":
+        source = f"# Module\n\n{prose}\n\n## Overview section\n\n### Exercise 1\n\n- [x] Yes\n"
+        expected_context = "overview.md"
+    else:
+        source = (
+            f"# Module\n\n## Overview section\n\n{prose}\n\n### Exercise 1\n\n- [x] Yes\n"
+        )
+        expected_context = "overview.md, Overview section"
+    with pytest.raises(SourceError) as error:
+        parse_document(source, source_path="overview.md")
+    assert str(error.value) == (
+        f"{expected_context}: {construct} outside an exercise; move it under a ### exercise heading"
+    )
+
+
+@pytest.mark.parametrize("scope", ["module", "subsection"])
+def test_overview_prose_ignores_code_and_allows_ordinary_comments(scope):
+    prose = (
+        "Inline examples: "
+        '`<mark class="correct-answer">yes</mark>`, `___ [1]`, `**Answer bank:**`, '
+        "`<!-- agrarian -->`.\n\n"
+        "- `[x] Yes`\n"
+        "- Purposes\n\n"
+        "<!-- ordinary author note -->\n\n"
+        "```markdown\n"
+        '<mark class="correct-answer">yes</mark>\n'
+        "___ [1]\n"
+        "- [x] Yes\n"
+        "**Answer bank:**\n"
+        "<!-- agrarian\n"
+        "feedback:\n"
+        "  correct: Example only.\n"
+        "-->\n"
+        "```\n\n"
+        "    ___ [2]\n"
+        "    - [x] Indented code\n"
+        "    **Answer key:**\n"
+    )
+    if scope == "module":
+        source = f"# Module\n\n{prose}\n## Overview section\n\n### Exercise 1\n\n- [x] Yes\n"
+    else:
+        source = (
+            "# Module\n\n## Overview section\n\n<!-- agrarian\nid: overview-section\n-->\n\n"
+            f"{prose}\n### Exercise 1\n\n- [x] Yes\n"
+        )
+    document = parse_document(source, source_path="overview.md")
+    rendered = (
+        document.introduction_html if scope == "module" else document.sections[0].introduction_html
+    )
+    assert "<pre>" in rendered and "<code>" in rendered
+
+
+@pytest.mark.parametrize("scope", ["module", "subsection", "exercise", "item"])
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "<!-- Agrarian\nfeedback:\n  correct: Well done.\n-->",
+        "<!-- AGRARIAN\nid: fixed\n-->",
+        "<!-- agrarian id: fixed -->",
+        "<!-- agrarian:\nfeedback:\n  correct: Well done.\n-->",
+        "<!--\nid: fixed\n-->",
+        "<!-- id: fixed -->",
+        "<!--\ninteraction: typed-gap\n-->",
+        "<!--\nfeedback:\n  correct: Well done.\n-->",
+        "Prose <!-- agrarian id: fixed -->",
+        "Prose <!-- Agrarian\nfeedback:\n  correct: Well done.\n-->",
+        "Prose <!-- id: fixed -->",
+        "Prose <!-- feedback: {correct: Well done.} -->",
+    ],
+)
+def test_misspelt_metadata_comments_are_rejected_in_every_scope(scope, comment):
+    if scope == "module":
+        source = f"# Module\n\n{comment}\n\n## Section\n\n### Exercise 1\n\n- [x] Yes\n"
+        expected_context = "meta.md"
+    elif scope == "subsection":
+        source = f"# Module\n\n## Section\n\n{comment}\n\n### Exercise 1\n\n- [x] Yes\n"
+        expected_context = "meta.md, Section"
+    elif scope == "exercise":
+        source = f"# Module\n\n## Section\n\n### Exercise 1\n\n{comment}\n\n- [x] Yes\n"
+        expected_context = "meta.md, Section, Exercise 1"
+    else:
+        source = (
+            f"# Module\n\n## Section\n\n### Exercise 1\n\n#### Item A\n\n{comment}\n\n- [x] Yes\n"
+        )
+        expected_context = "meta.md, Section, Exercise 1, Item A"
+    with pytest.raises(SourceError) as error:
+        parse_document(source, source_path="meta.md")
+    assert str(error.value) == (
+        f"{expected_context}: unrecognised metadata comment; write <!-- agrarian on its own line"
+    )
+
+
+def test_ordinary_comments_remain_allowed_and_dropped_in_exercises():
+    parsed = exercise(
+        "<!-- ordinary comment -->\n\n"
+        "Prompt with <!-- inline note --> prose.\n\n"
+        "- [x] Yes\n"
+        "- [ ] No\n"
+    )
+    rendered = "".join(block.html for block in parsed.context)
+    assert "ordinary comment" not in rendered
+    assert "Prompt with" in rendered
+
+
+@pytest.mark.parametrize(
+    ("body", "expected_context"),
+    [
+        (
+            "<div>\n<!-- note -->\n</div>\n\n- [x] Yes\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "<!-- note --> <p>Dropped text</p>\n\n- [x] Yes\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "<p>Dropped text</p>\n<!-- note -->\n\n- [x] Yes\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "<!-- agrarian\nfeedback:\n  correct: Hi\n--> <p>Extra</p>\n\n- [x] Yes\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "#### Item A\n\n<div>\n<!-- note -->\n</div>\n\n- [x] Yes\n",
+            "fixture.md, Section, Exercise 1, Item A",
+        ),
+    ],
+)
+def test_exercise_html_blocks_mixing_comments_and_markup_are_rejected(body, expected_context):
+    with pytest.raises(SourceError) as error:
+        exercise(body)
+    assert str(error.value) == (
+        f"{expected_context}: HTML block containing a comment is not supported; "
+        "remove the comment or the block"
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "expected_context"),
+    [
+        (
+            "1. [x] First\n2. [ ] Second\n\n- [x] Valid choice\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "> - [x] Quoted correct\n> - [ ] Quoted wrong\n\n- [x] Valid choice\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "- Outer\n  - [x] Nested correct\n  - [ ] Nested wrong\n\n- [x] Valid choice\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "1. Outer\n   - [x] Nested in ordered\n\n- [x] Valid choice\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "- Outer\n  1. [ ] Ordered inside bullet\n\n- [x] Valid choice\n",
+            "fixture.md, Section, Exercise 1, exercise",
+        ),
+        (
+            "#### Item A\n\n> - [ ] Unchecked in quote\n\n- [x] Valid choice\n",
+            "fixture.md, Section, Exercise 1, Item A",
+        ),
+    ],
+)
+def test_task_list_answers_outside_top_level_bullets_are_rejected(body, expected_context):
+    with pytest.raises(SourceError) as error:
+        exercise(body)
+    assert str(error.value) == (
+        f"{expected_context}: task-list answers must be a top-level bullet list"
+    )
+
+
+def test_inline_code_brackets_in_ordered_or_quoted_lists_are_not_task_answers():
+    parsed = exercise(
+        "1. `[x] Example syntax`\n\n> - `[ ] Quoted code`\n\n- [x] Real choice\n- [ ] Distractor\n"
+    )
+    assert len(parsed.questions) == 1
+    assert parsed.questions[0].kind == "single-choice"
+
+
+@pytest.mark.parametrize(
+    ("candidate", "expected_text", "suggestion"),
+    [
+        ("**Answer bank**:", "**Answer bank**:", "**Answer bank:**"),
+        ("**Answer bank**", "**Answer bank**", "**Answer bank:**"),
+        ("Answer bank:", "Answer bank:", "**Answer bank:**"),
+        ("*Answer bank:*", "*Answer bank:*", "**Answer bank:**"),
+        ("__Answer bank:__", "__Answer bank:__", "**Answer bank:**"),
+        ("#### Answer bank:", "Answer bank:", "**Answer bank:**"),
+        ("#### **Answer bank:**", "**Answer bank:**", "**Answer bank:**"),
+        ("Answer key:", "Answer key:", "**Answer key:**"),
+        ("**Answer key**:", "**Answer key**:", "**Answer key:**"),
+        ("#### Answer key", "Answer key", "**Answer key:**"),
+        ("**Answers:**", "**Answers:**", "**Answer bank:** or **Answer key:**"),
+        ("Answers", "Answers", "**Answer bank:** or **Answer key:**"),
+        ("#### Answers", "Answers", "**Answer bank:** or **Answer key:**"),
+        ("Purposes:", "Purposes:", "**Purposes:**"),
+        ("**Purpose:**", "**Purpose:**", "**Purposes:**"),
+        ("#### Purposes", "Purposes", "**Purposes:**"),
+        ("#### Purpose", "Purpose", "**Purposes:**"),
+        ("Endings:", "Endings:", "**Endings:**"),
+        ("**Ending:**", "**Ending:**", "**Endings:**"),
+        ("#### Endings", "Endings", "**Endings:**"),
+        ("#### Ending", "Ending", "**Endings:**"),
+    ],
+)
+def test_near_miss_answer_declarations_are_diagnosed_with_canonical_suggestion(
+    candidate, expected_text, suggestion
+):
+    body = f"___ [1]\n\n{candidate}\n\n" + mapping("[1]", "yes")
+    with pytest.raises(SourceError) as error:
+        exercise(body)
+    assert str(error.value) == (
+        f"fixture.md, Section, Exercise 1, exercise: unrecognised declaration {expected_text!r}; "
+        f"write {suggestion}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("candidate", "expected_text", "suggestion"),
+    [
+        ("**Answer bank**:", "**Answer bank**:", "**Answer bank:**"),
+        ("#### Answer key", "Answer key", "**Answer key:**"),
+    ],
+)
+def test_near_miss_declaration_inside_item_reports_item_context(
+    candidate, expected_text, suggestion
+):
+    body = f"#### Item A\n\n___ [1]\n\n{candidate}\n\n" + mapping("[1]", "yes")
+    with pytest.raises(SourceError) as error:
+        exercise(body)
+    assert str(error.value) == (
+        f"fixture.md, Section, Exercise 1, Item A: unrecognised declaration {expected_text!r}; "
+        f"write {suggestion}"
+    )
