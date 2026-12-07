@@ -16,6 +16,8 @@ def test_every_course_exercise_can_complete(
     page: Page, live_site: tuple[str, Path], live_documents: list[Document]
 ) -> None:
     site, documents = live_site, live_documents
+    # The first module can have no exercises, so open its overview before reading progress.
+    page.goto(f"{site[0]}/{documents[0].slug}/index.html")
     has_exercises = [any(section.exercises for section in doc.sections) for doc in documents]
     for document in documents:
         for section in document.sections:

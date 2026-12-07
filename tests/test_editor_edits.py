@@ -75,6 +75,26 @@ id: exercise-1
 - [ ] b) A list of the references cited.
 """
 
+OVERVIEW_MODULE = """\
+---
+id: orienting-readers
+title: Orienting readers
+order: 0
+---
+
+# Orienting readers
+
+Read the task before choosing an answer.
+
+## About these activities
+
+<!-- agrarian
+id: about-these-activities
+-->
+
+The activities use examples from research articles.
+"""
+
 METHODS_EXERCISE = """\
 ### Exercise 2
 
@@ -178,6 +198,11 @@ def _insert_exercise(source: Path) -> None:
     path.write_text(before + heading + edited + divider + following, encoding="utf-8")
 
 
+def _add_overview_module(source: Path) -> None:
+    with (source / "orienting-readers.md").open("x", encoding="utf-8") as output:
+        output.write(OVERVIEW_MODULE)
+
+
 def _unmark_gap_answer(source: Path) -> None:
     _replace_in(
         source / "methods.md",
@@ -198,6 +223,7 @@ EDITS: tuple[tuple[str, Callable[[Path], None]], ...] = (
     ("E7", _remove_exercise),
     ("E8", _rename_module),
     ("E9", _insert_exercise),
+    ("E10", _add_overview_module),
 )
 
 
