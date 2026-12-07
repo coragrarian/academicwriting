@@ -73,6 +73,10 @@ def test_complete_build(tmp_path, course_inputs):
         public_page = path.relative_to(output) in {
             Path("index.html"), Path("about/index.html"), Path("404.html"),
         }
+        assert source.count("data-site-navigation") == (0 if public_page else 1)
+        assert source.count("data-page-content") == 1
+        assert "<!-- agrarian" not in source
+        assert 'class="correct-answer"' not in source
         header_links = [attrs for tag, attrs in page.regions["header"] if tag == "a"]
         assert [attrs.get("class") for attrs in header_links] == [
             "site-name", "course-link", "about-link",
