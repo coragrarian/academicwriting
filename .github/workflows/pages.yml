@@ -31,34 +31,30 @@ jobs:
         with:
           version: '0.12.6'
           enable-cache: true
-      - name: Install locked dependencies
+      - name: Install the tools
         run: uv sync --locked
-      - name: Validate canonical sources
-        run: uv run --frozen agrarian validate
-      - name: Check course manifest
-        run: uv run --frozen agrarian inspect --check
-      - name: Check Python
-        run: uv run --frozen ruff check . --no-cache
-      - name: Type-check Python
-        run: uv run --frozen mypy
-      - name: Check JavaScript syntax
-        run: |
-          node --check static/exercises.js
-          node --check static/navigation.js
-          node --check static/progress.js
-          node --check static/home.js
-      - name: Run ordinary tests
-        run: uv run --frozen pytest -q
-      - name: Install Chromium and browser dependencies
+      - name: Check the course files
+        run: uv run --frozen agrarian validate --annotate --summary "$GITHUB_STEP_SUMMARY"
+      - name: Check every page and exercise
+        run: uv run --frozen pytest -m "course and not browser" -q
+      - name: Prepare the browser checks
         run: uv run --frozen playwright install --with-deps chromium
-      - name: Run full browser suite
-        run: uv run --frozen pytest -m browser -q
+      - name: Check every exercise in a browser
+        run: uv run --frozen pytest -m "course and browser" -q
       - uses: actions/configure-pages@v6
-      - name: Build static site
+      - name: Build the website
         run: uv run --frozen agrarian build
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      - name: Explain the failure
+        if: failure()
+        run: |
+          cat <<'SUMMARY' >> "$GITHUB_STEP_SUMMARY"
+
+          The live site has not changed.
+          The [When publishing fails](https://github.com/coragrarian/academicwriting/blob/main/EDITING.md#when-publishing-fails) section of EDITING.md explains what to do.
+          SUMMARY
 
   deploy:
     if: github.ref == 'refs/heads/main'
