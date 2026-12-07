@@ -12,6 +12,7 @@ from .manifest import course_manifest, format_manifest
 from .parser import SourceError, discover_documents
 from .policy import check_publication
 from .renderer import build_site
+from .validation_report import annotation, append_summary, failure_summary
 
 COURSE_SOURCE = Path("exercises")
 MANIFEST_PATH = Path("course.manifest.json")
@@ -46,6 +47,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Markdown file or directory (default: exercises/; publication rules "
             "apply to exercises/, other sources are checked for grammar only)."
         ),
+    )
+    validate_command.add_argument(
+        "--annotate",
+        action="store_true",
+        help="Report failures as GitHub Actions error annotations.",
+    )
+    validate_command.add_argument(
+        "--summary",
+        metavar="FILE",
+        type=Path,
+        help="Append the result to a Markdown summary.",
     )
     build_command = commands.add_parser(
         "build", help="Validate and rebuild the complete course from exercises/."
@@ -136,12 +148,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.command == "build":
             build_site(documents, arguments.output)
     except (OSError, SourceError, ValueError, TemplateError) as error:
+        if arguments.command == "validate":
+            if arguments.annotate:
+                print(annotation(source, error), flush=True)
+            if arguments.summary is not None:
+                try:
+                    append_summary(arguments.summary, failure_summary(error))
+                except OSError as summary_error:
+                    print(f"Cannot write validation summary: {summary_error}", file=sys.stderr)
         parser.exit(1, f"{arguments.command.capitalize()} failed: {error}\n")
 
     sections = sum(len(document.sections) for document in documents)
     exercises = sum(
         len(section.exercises) for document in documents for section in document.sections
     )
+    if arguments.command == "validate" and arguments.summary is not None:
+        counts = ((len(documents), "module"), (sections, "subsection"), (exercises, "exercise"))
+        labels = [f"{count} {unit if count == 1 else unit + 's'}" for count, unit in counts]
+        try:
+            append_summary(
+                arguments.summary, f"Checked {labels[0]}, {labels[1]} and {labels[2]}.\n",
+            )
+        except OSError as error:
+            parser.exit(1, f"Cannot write validation summary: {error}\n")
     print(f"Modules: {len(documents)}; subsections: {sections}; exercises: {exercises}")
     if arguments.command == "validate":
         print(f"Validated: {source}")
