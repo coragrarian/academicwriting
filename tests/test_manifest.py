@@ -277,10 +277,10 @@ def test_course_manifest_derives_deterministic_structure_from_model(synthetic_do
     assert json.loads(serialised) == manifest
 
 
-@pytest.mark.canonical
-def test_committed_course_manifest_matches_canonical_sources(documents):
+@pytest.mark.manifest
+def test_committed_course_manifest_matches_live_course(live_documents):
     committed = (ROOT / "course.manifest.json").read_text(encoding="utf-8")
-    assert committed == format_manifest(course_manifest(documents))
+    assert committed == format_manifest(course_manifest(live_documents))
 
 
 def test_typed_gap_question_without_answer_raises_value_error():

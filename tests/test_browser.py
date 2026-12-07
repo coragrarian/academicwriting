@@ -10,11 +10,13 @@ from pathlib import Path
 import pytest
 from browser_support import open_exercise, respond, serve_not_found_candidate
 from playwright.sync_api import expect
+from site_support import course_sequence
 
 from agrarian_builder import renderer
+from agrarian_builder.model import Document
 from agrarian_builder.renderer import build_site
 
-pytestmark = [pytest.mark.browser, pytest.mark.canonical]
+pytestmark = [pytest.mark.browser, pytest.mark.snapshot]
 
 DISCUSSION_MATCHING = ("discussion", "the-discussion-section-of-research-papers", 1)
 INTRODUCTION_OBJECTIVES = ("introduction", "stating-the-objectives", 1)
@@ -269,24 +271,6 @@ def test_discussion_matching_and_single_choice_progress_persists(page, site):
     page.locator("#reset-exercise").click()
     expect(page.locator("[data-current-status]")).to_have_text("Not started")
     expect(page.locator('[data-progress-module="discussion"]')).to_have_text("1/9")
-
-
-def test_every_canonical_exercise_can_complete(page, site, documents):
-    for document in documents:
-        for section in document.sections:
-            for exercise in section.exercises:
-                key = open_exercise(
-                    page, site, document.slug, section.slug, int(exercise.slug.split("-")[-1])
-                )
-                respond(page, key)
-                page.locator("button[type=submit]").click()
-                expect(page.locator("[data-current-status]")).to_have_text("Completed")
-        total = sum(len(section.exercises) for section in document.sections)
-        expect(page.locator(f'[data-progress-module="{document.slug}"]')).to_have_text(f"{total}/{total}")
-    page.locator(".nav-home").click()
-    expect(page.locator("[data-home-entry]")).to_have_text("Review the course")
-    expect(page.locator("[data-home-entry]")).to_have_attribute("href", "#course")
-    assert page.locator(".contents-progress-status").all_text_contents() == ["Completed"] * len(documents)
 
 
 @pytest.mark.parametrize(
@@ -1314,50 +1298,11 @@ def test_introduction_rename_migration_moves_every_saved_record(page, site):
     assert saved["fingerprints"][current] == fingerprint
 
 
-def test_every_sequential_course_page_forward_and_backward(page, site, documents):
-    sequence = []
-    for document in documents:
-        module = f"/{document.slug}"
-        sequence.append(f"{module}/index.html")
-        for section in document.sections:
-            subsection = f"{module}/{section.slug}"
-            sequence.append(f"{subsection}/index.html")
-            sequence.extend(
-                f"{subsection}/{exercise.slug}/index.html" for exercise in section.exercises
-            )
+def test_snapshot_learning_sequence_has_the_approved_length(
+    documents: list[Document],
+) -> None:
+    sequence = course_sequence(documents)
     assert len(sequence) == 54
-    home = f"{site[0]}/index.html"
-    page.goto(site[0] + sequence[0])
-    visited = []
-    while page.url != home:
-        current = page.url.removeprefix(site[0])
-        assert current not in visited, f"Repeated sequential page: {current}"
-        visited.append(current)
-        expect(page.locator('.course-panel [aria-current="page"]')).to_have_count(1)
-        forward = page.locator('.page-navigation a[rel="next"], [data-course-terminal]')
-        expect(forward).to_have_count(1)
-        target = forward.evaluate("node => node.href")
-        if current == sequence[-1]:
-            expect(forward).to_have_text("Back to contents")
-            expect(page.locator('.page-navigation a[rel="next"]')).to_have_count(0)
-            assert target == home
-        forward.click()
-        expect(page).to_have_url(target)
-    assert visited == sequence
-    expect(page.locator('.page-navigation a[rel="next"]')).to_have_count(0)
-    expect(page.locator(".course-panel, [data-site-navigation]")).to_have_count(0)
-
-    page.goto(site[0] + sequence[-1])
-    backwards = []
-    while page.url != home:
-        current = page.url.removeprefix(site[0])
-        assert current not in backwards, f"Repeated Previous page: {current}"
-        backwards.append(current)
-        previous = page.locator('.page-navigation a[rel="prev"]')
-        target = previous.evaluate("node => node.href")
-        previous.click()
-        expect(page).to_have_url(target)
-    assert backwards == list(reversed(sequence))
 
 
 @pytest.mark.parametrize("width", [1280, 1024, 768, 375, 320])

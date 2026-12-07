@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, SNAPSHOT_COURSE
 from site_support import (
     PRODUCTION_URL,
     Page,
@@ -32,6 +32,7 @@ from agrarian_builder.contracts import (
     HomeSiteData,
     QuestionPayload,
 )
+from agrarian_builder.model import Document
 from agrarian_builder.parser import parse_document
 from agrarian_builder.renderer import build_site
 
@@ -71,8 +72,6 @@ def test_complete_build(tmp_path, course_documents):
         public_page = path.relative_to(output) in {
             Path("index.html"), Path("about/index.html"), Path("404.html"),
         }
-        assert source.count("data-site-navigation") == (0 if public_page else 1)
-        assert source.count("data-page-content") == 1
         header_links = [attrs for tag, attrs in page.regions["header"] if tag == "a"]
         assert [attrs.get("class") for attrs in header_links] == [
             "site-name", "course-link", "about-link",
@@ -92,10 +91,6 @@ def test_complete_build(tmp_path, course_documents):
         ]
         assert len(about_links) == 1
         assert local_link_target(output, path, about_links[0]["href"]) == output / "about/index.html"
-        assert "<!-- agrarian" not in source
-        assert 'class="correct-answer"' not in source
-        assert "[x]" not in source
-        assert "@@" not in source
         nav_nodes = {
             attrs["data-nav-node"]: attrs
             for _, attrs in page.elements
@@ -143,14 +138,6 @@ def test_complete_build(tmp_path, course_documents):
             assert ("open" in attrs) == ("data-nav-current" in attrs)
             if node_id.startswith("module:"):
                 assert ("open" in attrs) == (node_id == f"module:{data['module']}")
-        for link in page.links:
-            target = urlsplit(link)
-            resolved = local_link_target(output, path, link)
-            if resolved is None:
-                continue
-            assert resolved.is_file(), f"{path}: unresolved link {link}"
-            if target.fragment:
-                assert target.fragment in pages[resolved].ids, f"{path}: missing fragment {link}"
         assets = ("styles.css",)
         if path.relative_to(output) == Path("index.html"):
             assets += ("progress.js", "home.js")
@@ -253,6 +240,36 @@ def test_complete_build(tmp_path, course_documents):
         if path.is_file()
     } == first_build
 
+@pytest.mark.snapshot
+def test_fixed_sources_render_without_raw_markers_and_with_resolvable_links(
+    tmp_path: Path, documents: list[Document], synthetic_documents: list[Document]
+) -> None:
+    for name, sample in (("snapshot", documents), ("synthetic", synthetic_documents)):
+        output = tmp_path / name
+        build_site(sample, output)
+        pages = {path: Page(path.read_text()) for path in output.rglob("*.html")}
+        for path, page in pages.items():
+            source = path.read_text()
+            public_page = path.relative_to(output) in {
+                Path("index.html"), Path("about/index.html"), Path("404.html"),
+            }
+            assert source.count("data-site-navigation") == (0 if public_page else 1)
+            assert source.count("data-page-content") == 1
+            assert "<!-- agrarian" not in source
+            assert 'class="correct-answer"' not in source
+            assert "[x]" not in source
+            assert "@@" not in source
+            for link in page.links:
+                target = urlsplit(link)
+                resolved = local_link_target(output, path, link)
+                if resolved is None:
+                    continue
+                assert resolved.is_file(), f"{path}: unresolved link {link}"
+                if target.fragment:
+                    assert target.fragment in pages[resolved].ids, (
+                        f"{path}: missing fragment {link}"
+                    )
+
 
 def test_public_pages_exclude_course_runtime_and_traversal(tmp_path, synthetic_documents):
     documents = synthetic_documents
@@ -299,7 +316,7 @@ def test_public_pages_exclude_course_runtime_and_traversal(tmp_path, synthetic_d
         assert page.title == expected_title
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_home_and_about_public_content(tmp_path, documents):
     output = tmp_path / "site"
     build_site(documents, output)
@@ -440,7 +457,7 @@ def test_home_research_action_reuses_directional_navigation(tmp_path, synthetic_
         )
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_public_team_uses_named_roles_and_anonymous_member_slots(tmp_path, documents):
     output = tmp_path / "site"
     build_site(documents, output)
@@ -612,7 +629,7 @@ def test_home_contents_follow_supplied_modules_and_preserve_unrecognised_titles(
         "Interactive exercise 1 on “Purpose of the Methods section” in the module “The Methods section”.",
     ),
 ])
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_publication_metadata_for_each_page_type(tmp_path, documents, path, title, description):
     output = tmp_path / "site"
     build_site(documents, output)
@@ -721,16 +738,27 @@ def test_sitemap_contains_exactly_the_normal_content_in_course_order(tmp_path, c
     for node in root:
         assert node.tag == namespace + "url"
         assert [child.tag for child in node] == [namespace + "loc"]
-    assert not any("404" in url or "localhost" in url or "127.0.0.1" in url for url in urls)
     for url in urls:
         assert url.startswith(PRODUCTION_URL) and url.endswith("/")
         assert local_link_target(output, output / "index.html", url).is_file()
     assert not (output / "robots.txt").exists()
 
 
-@pytest.mark.canonical
-def test_global_footer_has_portable_institutional_and_utility_links(tmp_path, synthetic_documents):
-    documents = synthetic_documents
+@pytest.mark.snapshot
+def test_fixed_sitemaps_exclude_fallback_and_preview_urls(
+    tmp_path: Path, documents: list[Document], synthetic_documents: list[Document]
+) -> None:
+    namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    for name, sample in (("snapshot", documents), ("synthetic", synthetic_documents)):
+        output = tmp_path / name
+        build_site(sample, output)
+        root = ET.parse(output / "sitemap.xml").getroot()
+        urls = [node.find(namespace + "loc").text for node in root]
+        assert not any("404" in url or "localhost" in url or "127.0.0.1" in url for url in urls)
+
+
+@pytest.mark.snapshot
+def test_global_footer_has_portable_institutional_and_utility_links(tmp_path, documents):
     output = tmp_path / "site"
     build_site(documents, output)
     destinations = {
@@ -895,7 +923,7 @@ def test_whole_course_navigation_graph(tmp_path, course_documents):
     assert backwards == list(reversed(sequence))
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_orientation_purpose_display_order_preserves_answer_keys(tmp_path, documents):
     exercise = documents[0].sections[0].exercises[0]
     before = asdict(exercise)
@@ -927,12 +955,15 @@ def test_orientation_purpose_display_order_preserves_answer_keys(tmp_path, docum
         "- <mark class=\"correct-answer\">C</mark> Three"
     ),
 ])
-@pytest.mark.canonical
-def test_presentation_order_does_not_restrict_alternative_module_sources(tmp_path, interaction):
+@pytest.mark.snapshot
+def test_presentation_order_does_not_restrict_alternative_module_sources(
+    tmp_path, interaction, introduction
+):
     source = (
-        "---\nid: introduction\ntitle: The Introduction section\norder: 1\n---\n\n"
-        "# The Introduction section\n\n"
-        "## The Introduction section of research papers\n\n"
+        f"---\nid: {introduction.slug}\ntitle: {introduction.title}\n"
+        f"order: {introduction.order}\n---\n\n"
+        f"# {introduction.title}\n\n"
+        f"## {introduction.sections[0].title}\n\n"
         "### Exercise 1\n\n" + interaction
     )
     output = tmp_path / "site"
@@ -962,11 +993,12 @@ def test_slash_title_breaks_keep_text_and_html_escaping(tmp_path):
         )
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_normal_cli_discovers_all_modules(tmp_path):
+    shutil.copytree(SNAPSHOT_COURSE, tmp_path / "exercises")
     result = subprocess.run(
         [sys.executable, str(ROOT / "build.py"), "--output", str(tmp_path / "site")],
-        cwd=ROOT,
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
@@ -978,7 +1010,7 @@ def test_normal_cli_discovers_all_modules(tmp_path):
     assert len(list((tmp_path / "site").rglob("*.html"))) == 57
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_discussion_follows_results_and_terminates_course(tmp_path, documents):
     output = tmp_path / "site"
     build_site(documents, output)
@@ -1002,7 +1034,7 @@ def test_discussion_follows_results_and_terminates_course(tmp_path, documents):
     assert "Back to contents" in (output / final).read_text()
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_discussion_preserves_scientific_notation_and_inline_formatting(tmp_path, discussion):
     output = tmp_path / "site"
     build_site(discussion, output)
@@ -1017,7 +1049,7 @@ def test_discussion_preserves_scientific_notation_and_inline_formatting(tmp_path
     assert "WFPS was &lt;60" in (section / "exercise-9/index.html").read_text()
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_context_and_instructions_are_outside_cards(tmp_path, methods):
     build_site(methods, tmp_path / "site")
     exercise = methods.sections[1].exercises[1]
@@ -1031,7 +1063,7 @@ def test_context_and_instructions_are_outside_cards(tmp_path, methods):
     assert "Exercise content" not in source
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_revised_objectives_and_synonyms_keep_keys_sources_and_feedback(tmp_path, documents):
     output = tmp_path / "site"
     build_site(documents, output)
