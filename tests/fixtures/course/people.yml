@@ -1,0 +1,12 @@
+coordinators:
+  - name: Iris Example
+    role: Coordinator
+  - name: Morgan Sample
+    role: Coordinator
+research_team:
+  - name: Rowan Example
+    role: Researcher
+  - placeholder: true
+data_platform:
+  name: Robin Sample
+  role: Data and platform

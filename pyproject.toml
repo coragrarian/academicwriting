@@ -41,8 +41,10 @@ warn_redundant_casts = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-m 'not browser'"
+addopts = "--strict-markers -m 'not browser'"
 markers = [
     "browser: real Chromium interaction and navigation checks",
-    "canonical: regressions that depend on the approved production course or public copy",
+    "course: invariants exercised against the live course",
+    "snapshot: regressions against the frozen course fixture",
+    "manifest: agreement between the live course and the committed manifest",
 ]

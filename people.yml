@@ -1,0 +1,31 @@
+# Public team entries appear on the About page in the order shown here.
+# name: public name, required for a named entry
+# role: short label for the person's role
+# affiliation: institution or organisation
+# contribution: short description of the person's work on the project
+# portrait: image path inside static/, for example people/example.jpg
+# profile_url: public profile address beginning with https://
+# placeholder: true reserves a space for an unnamed member and must stand alone
+coordinators:
+  - name: Deise Prina Dutra
+    role: Coordinator
+    portrait: people/deise-prina-dutra.jpg
+  - name: Gustavo Leal Teixeira
+    role: Coordinator
+    portrait: people/gustavo-leal-teixeira.webp
+  - name: Danilo Duarte Costa
+    role: Coordinator
+    portrait: people/danilo-duarte-costa.jpg
+
+research_team:
+  - placeholder: true
+  - placeholder: true
+  - placeholder: true
+  - placeholder: true
+  - placeholder: true
+  - placeholder: true
+
+data_platform:
+  name: Jhonatan H. Lopes
+  role: Data processing and web development
+  portrait: people/jhonatan-h-lopes.jpg

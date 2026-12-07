@@ -1,19 +1,24 @@
-"""Execute AUTHORING.md examples and verify error-catalogue completeness."""
+"""Execute both authoring guides and verify error catalogues and repository links."""
 
 import ast
 import re
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
+from unicodedata import category
+from urllib.parse import unquote, urlsplit
 
 import pytest
 from conftest import ROOT
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 from agrarian_builder.parser import SourceError, discover_documents, parse_document
 from agrarian_builder.policy import check_publication
 
 AUTHORING_DOC = ROOT / "AUTHORING.md"
+EDITING_DOC = ROOT / "EDITING.md"
+DOCS = ("README.md", "EDITING.md", "AUTHORING.md", "DEVELOPMENT.md", "CONTRIBUTING.md")
 CATALOGUE_HEADING = "10. Error catalogue"
 NON_EXECUTABLE_FENCES = frozenset({"sh", "text", "yaml"})
 EXERCISE_WRAPPER = """\
@@ -41,8 +46,9 @@ id: exercise-1
 
 @dataclass(frozen=True)
 class ExampleBlock:
-    """One fenced executable example extracted from AUTHORING.md."""
+    """One fenced executable example and its location in a guide."""
 
+    document: str
     section: str
     line: int
     scope: str
@@ -51,7 +57,9 @@ class ExampleBlock:
     body: str
 
 
-def parse_fence_info(info: str, line: int) -> tuple[str, str, str | None] | None:
+def parse_fence_info(
+    info: str, line: int, document: str = AUTHORING_DOC.name
+) -> tuple[str, str, str | None] | None:
     """Parse a fenced-block info string, rejecting unrecognised forms."""
     stripped = info.strip()
     if stripped in NON_EXECUTABLE_FENCES:
@@ -59,16 +67,16 @@ def parse_fence_info(info: str, line: int) -> tuple[str, str, str | None] | None
     try:
         parts = shlex.split(stripped)
     except ValueError as error:
-        raise ValueError(f"AUTHORING.md:{line}: malformed fence info {info!r}: {error}") from error
+        raise ValueError(f"{document}:{line}: malformed fence info {info!r}: {error}") from error
     if len(parts) != 4 or parts[0] != "markdown" or parts[1] != "agrarian":
         raise ValueError(
-            f"AUTHORING.md:{line}: unrecognised fence info {info!r}; "
+            f"{document}:{line}: unrecognised fence info {info!r}; "
             "expected 'markdown agrarian <scope> <expectation>' or a plain code fence"
         )
     scope = parts[2]
     if scope not in {"module", "exercise"}:
         raise ValueError(
-            f"AUTHORING.md:{line}: unsupported example scope {scope!r} in {info!r}"
+            f"{document}:{line}: unsupported example scope {scope!r} in {info!r}"
         )
     expectation = parts[3]
     if expectation == "valid":
@@ -77,18 +85,18 @@ def parse_fence_info(info: str, line: int) -> tuple[str, str, str | None] | None
         substring = expectation.removeprefix("invalid=")
         if not substring:
             raise ValueError(
-                f"AUTHORING.md:{line}: invalid example requires a nonempty message substring"
+                f"{document}:{line}: invalid example requires a nonempty message substring"
             )
         return scope, "invalid", substring
     raise ValueError(
-        f"AUTHORING.md:{line}: unsupported example expectation {expectation!r} in {info!r}"
+        f"{document}:{line}: unsupported example expectation {expectation!r} in {info!r}"
     )
 
 
-def extract_examples(markdown_text: str) -> list[ExampleBlock]:
-    """Collect every executable ``markdown agrarian`` fenced block from AUTHORING.md."""
+def extract_examples(path: Path) -> list[ExampleBlock]:
+    """Collect every executable ``markdown agrarian`` block from one guide."""
     markdown = MarkdownIt("commonmark").enable("table")
-    tokens = markdown.parse(markdown_text)
+    tokens = markdown.parse(path.read_text(encoding="utf-8"))
     examples: list[ExampleBlock] = []
     current_section = ""
     for index, token in enumerate(tokens):
@@ -96,12 +104,13 @@ def extract_examples(markdown_text: str) -> list[ExampleBlock]:
             current_section = tokens[index + 1].content.strip()
         elif token.type == "fence":
             line = (token.map[0] + 1) if token.map else 0
-            parsed = parse_fence_info(token.info, line)
+            parsed = parse_fence_info(token.info, line, path.name)
             if parsed is None:
                 continue
             scope, expectation, expected_message = parsed
             examples.append(
                 ExampleBlock(
+                    document=path.name,
                     section=current_section,
                     line=line,
                     scope=scope,
@@ -113,7 +122,12 @@ def extract_examples(markdown_text: str) -> list[ExampleBlock]:
     return examples
 
 
-def extract_catalogue_templates(markdown_text: str) -> set[str]:
+def extract_catalogue_templates(
+    markdown_text: str,
+    *,
+    catalogue_heading: str = CATALOGUE_HEADING,
+    expected_headers: tuple[str, ...] = ("Message template", "Cause", "Fix"),
+) -> set[str]:
     """Extract every backticked message template from the Error catalogue table."""
     markdown = MarkdownIt("commonmark").enable("table")
     tokens = markdown.parse(markdown_text)
@@ -125,11 +139,11 @@ def extract_catalogue_templates(markdown_text: str) -> set[str]:
     headers: list[str] = []
     in_thead = False
     for index, token in enumerate(tokens):
-        if token.type == "heading_open" and token.tag == "h2":
+        if token.type == "heading_open":
             heading = tokens[index + 1].content.strip()
             if in_catalogue:
                 break
-            in_catalogue = heading == CATALOGUE_HEADING
+            in_catalogue = heading == catalogue_heading
             continue
         if not in_catalogue:
             continue
@@ -160,7 +174,7 @@ def extract_catalogue_templates(markdown_text: str) -> set[str]:
             template = code_tokens[0]
             assert template not in templates, f"Duplicate error-catalogue template {template!r}"
             templates.add(template)
-    assert headers == ["Message template", "Cause", "Fix"], headers
+    assert tuple(headers) == expected_headers, headers
     return templates
 
 
@@ -187,10 +201,10 @@ def render_source_error_template(node: ast.AST, path: Path, line: int) -> str:
 
 
 def collect_code_templates() -> set[str]:
-    """Collect every ``raise SourceError(...)`` template in parser.py and policy.py."""
+    """Collect source diagnostic templates from the authoring and team checks."""
     templates: set[str] = set()
-    for relative in ("agrarian_builder/parser.py", "agrarian_builder/policy.py"):
-        path = ROOT / relative
+    for module in ("parser.py", "policy.py", "yaml_source.py", "people.py"):
+        path = ROOT / "agrarian_builder" / module
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Raise) or not isinstance(node.exc, ast.Call):
@@ -209,17 +223,14 @@ def collect_code_templates() -> set[str]:
     return templates
 
 
-EXAMPLES = extract_examples(AUTHORING_DOC.read_text(encoding="utf-8"))
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """Read executable examples when pytest collects the example test."""
+    if "example" in metafunc.fixturenames:
+        examples = extract_examples(AUTHORING_DOC) + extract_examples(EDITING_DOC)
+        ids = [f"{item.document}:{item.line}-{item.scope}-{item.expectation}" for item in examples]
+        metafunc.parametrize("example", examples, ids=ids)
 
 
-@pytest.mark.parametrize(
-    "example",
-    EXAMPLES,
-    ids=[
-        f"line-{item.line}-{item.scope}-{item.expectation}"
-        for item in EXAMPLES
-    ],
-)
 def test_authoring_examples_execute_against_parser_and_policy(
     example: ExampleBlock, tmp_path: Path
 ):
@@ -228,7 +239,7 @@ def test_authoring_examples_execute_against_parser_and_policy(
         if example.scope == "module"
         else EXERCISE_WRAPPER.format(body=example.body)
     )
-    example_path = tmp_path / f"example-line-{example.line}.md"
+    example_path = tmp_path / f"{example.document}-line-{example.line}.md"
     example_path.write_text(source, encoding="utf-8")
     if example.expectation == "valid":
         documents = discover_documents(example_path)
@@ -244,14 +255,14 @@ def test_authoring_examples_execute_against_parser_and_policy(
 def test_authoring_examples_cover_all_response_kinds_and_sections():
     response_kinds: set[str] = set()
     invalid_sections: set[str] = set()
-    for example in EXAMPLES:
+    for example in extract_examples(AUTHORING_DOC):
         if example.expectation == "valid" and example.section.startswith("5."):
             source = (
                 example.body
                 if example.scope == "module"
                 else EXERCISE_WRAPPER.format(body=example.body)
             )
-            document = parse_document(source, source_path=f"AUTHORING.md:{example.line}")
+            document = parse_document(source, source_path=f"{example.document}:{example.line}")
             for section in document.sections:
                 for exercise in section.exercises:
                     response_kinds.update(question.kind for question in exercise.questions)
@@ -301,3 +312,93 @@ def test_non_literal_source_error_argument_fails_naming_line():
     assert isinstance(call, ast.Raise) and isinstance(call.exc, ast.Call)
     with pytest.raises(pytest.fail.Exception, match=r"sample\.py:42:.*not an f-string or string"):
         render_source_error_template(call.exc.args[0], Path("sample.py"), 42)
+
+
+
+def test_editor_guide_gives_a_valid_example_for_each_response_kind() -> None:
+    kinds: set[str] = set()
+    for example in extract_examples(EDITING_DOC):
+        if example.expectation == "valid":
+            text = (
+                example.body
+                if example.scope == "module"
+                else EXERCISE_WRAPPER.format(body=example.body)
+            )
+            document = parse_document(text, source_path=f"{example.document}:{example.line}")
+            for section in document.sections:
+                for exercise in section.exercises:
+                    kinds.update(question.kind for question in exercise.questions)
+    assert kinds == {
+        "single-choice", "multi-select", "inline-choice", "gap", "typed-gap", "matching",
+    }
+
+
+def test_editor_errors_use_templates_from_the_authoring_catalogue() -> None:
+    editor_errors = extract_catalogue_templates(
+        EDITING_DOC.read_text(encoding="utf-8"),
+        catalogue_heading="When publishing fails",
+        expected_headers=("Message (as shown)", "What it means", "How to fix it"),
+    )
+    full_catalogue = extract_catalogue_templates(AUTHORING_DOC.read_text(encoding="utf-8"))
+    assert editor_errors
+    assert editor_errors <= full_catalogue, sorted(editor_errors - full_catalogue)
+
+
+def _inline_text(tokens: list[Token]) -> str:
+    return "".join(
+        _inline_text(token.children)
+        if token.children
+        else token.content if token.type in {"text", "code_inline", "image"} else ""
+        for token in tokens
+    )
+
+
+def _heading_anchors(tokens: list[Token]) -> set[str]:
+    anchors: set[str] = set()
+    for index, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        text = _inline_text(tokens[index + 1].children or []).strip().lower()
+        base = "".join(
+            "-" if character == " " else character
+            for character in text
+            if character in " -_" or character.isalnum() or category(character).startswith("M")
+        )
+        anchor = base
+        suffix = 1
+        while anchor in anchors:
+            anchor = f"{base}-{suffix}"
+            suffix += 1
+        anchors.add(anchor)
+    return anchors
+
+
+def _relative_links(tokens: list[Token]) -> list[str]:
+    links: list[str] = []
+    for token in tokens:
+        if token.children:
+            links.extend(_relative_links(token.children))
+        if token.type == "link_open" or token.type == "image":
+            href = token.attrGet("href" if token.type == "link_open" else "src")
+            if href:
+                url = urlsplit(href)
+                if not (url.scheme or url.netloc or url.path.startswith("/")):
+                    links.append(href)
+    return links
+
+
+@pytest.mark.parametrize("filename", DOCS)
+def test_documentation_relative_links_resolve_to_files_and_headings(filename: str) -> None:
+    markdown = MarkdownIt("commonmark").enable("table")
+    document = ROOT / filename
+    tokens = markdown.parse(document.read_text(encoding="utf-8"))
+    for href in _relative_links(tokens):
+        url = urlsplit(href)
+        target = document.parent / unquote(url.path) if url.path else document
+        assert target.exists(), f"{filename}: {href} points to missing {target}"
+        if url.fragment:
+            assert target.is_file(), f"{filename}: {href} has no document for its heading"
+            heading_tokens = markdown.parse(target.read_text(encoding="utf-8"))
+            assert unquote(url.fragment) in _heading_anchors(heading_tokens), (
+                f"{filename}: {href} points to a heading absent from {target.name}"
+            )

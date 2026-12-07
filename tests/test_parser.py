@@ -102,8 +102,8 @@ title: Module
     assert document.sections[0].exercises[0].questions[0].kind == "single-choice"
 
 
-@pytest.mark.canonical
-def test_module_discovery_and_canonical_counts(documents):
+@pytest.mark.snapshot
+def test_module_discovery_and_snapshot_counts(documents):
     assert [document.slug for document in documents] == [
         "introduction", "methods", "results", "discussion",
     ]
@@ -121,8 +121,8 @@ def test_module_discovery_and_canonical_counts(documents):
     assert len(ids) == len(set(ids)) == 39
 
 
-@pytest.mark.canonical
-def test_discussion_structure_and_canonical_answer_keys(discussion):
+@pytest.mark.snapshot
+def test_discussion_structure_and_snapshot_answer_keys(discussion):
     """Lock the converted source keys independently of the compiler output."""
     assert discussion.title == "The Discussion section"
     assert discussion.order == 4
@@ -239,7 +239,7 @@ def test_exercise_without_item_headings_has_no_anonymous_item():
     assert len(parsed.instructions) == 1
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_document_hierarchy_and_repeated_exercise_numbers(methods):
     assert [len(section.exercises) for section in methods.sections] == [3, 4]
     first, second = [section.exercises[0] for section in methods.sections]
@@ -296,7 +296,7 @@ def test_gaps_inside_numbered_and_bulleted_passages():
     assert "<ol>" in parsed.context[0].html
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_bank_distractors_and_repeated_answers(introduction, results):
     repeated = introduction.sections[-1].exercises[-1].questions
     assert repeated[2].correct_indices == repeated[3].correct_indices
@@ -313,7 +313,7 @@ def test_bank_distractors_and_repeated_answers(introduction, results):
     assert len(weather.questions[0].options) == 6  # was/were each appear twice in the bank
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_inline_alternatives_in_blockquotes(methods):
     questions = methods.sections[1].exercises[0].questions
     assert len(questions) == 10
@@ -355,8 +355,8 @@ def test_matching_is_independent_of_column_names():
     )
 
 
-@pytest.mark.canonical
-def test_canonical_matching_mapping(methods):
+@pytest.mark.snapshot
+def test_snapshot_matching_mapping(methods):
     parsed = methods.sections[0].exercises[2]
     assert [
         question.options[question.correct_indices[0]].text_html for question in parsed.questions
@@ -365,7 +365,7 @@ def test_canonical_matching_mapping(methods):
     assert any("matching-sentences" in block.html for block in parsed.context)
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_shared_passage_links_to_item_answers_without_treating_citations_as_gaps(documents):
     parsed = documents[0].sections[2].exercises[1]
     assert len(parsed.questions) == 5
@@ -376,7 +376,7 @@ def test_shared_passage_links_to_item_answers_without_treating_citations_as_gaps
     assert 'href="#item-e"' in passage
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_typed_gap_and_shared_answer_key_across_items(introduction, results):
     parsed = introduction.sections[3].exercises[0]
     assert parsed.metadata.interaction == "typed-gap"
@@ -396,7 +396,7 @@ def test_typed_gap_and_shared_answer_key_across_items(introduction, results):
     assert all(question.kind == "typed-gap" for question in transformed.questions)
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_approved_introduction_content_is_self_contained(documents):
     introduction = documents[0]
     assert introduction.sections[-1].title == "Grammar and vocabulary in the Introduction section"
@@ -468,7 +468,7 @@ def test_gap_feedback_requires_valid_labels_and_text(entry):
         exercise(f"- [x] Yes\n\n<!-- agrarian\nfeedback:\n  gaps:\n    {entry}\n-->\n")
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_worked_models_are_not_scored(introduction, results):
     for parsed in [
         introduction.sections[3].exercises[2],
@@ -482,8 +482,8 @@ def test_worked_models_are_not_scored(introduction, results):
     assert not results.sections[1].exercises[2].examples[0].questions
 
 
-@pytest.mark.canonical
-def test_canonical_feedback_scopes(methods, documents):
+@pytest.mark.snapshot
+def test_snapshot_feedback_scopes(methods, documents):
     synonyms = methods.sections[1].exercises[1]
     assert synonyms.metadata.feedback.correct is None
     assert all(

@@ -2,14 +2,18 @@
 
 import json
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect
 
 from agrarian_builder import renderer
+from agrarian_builder.model import Document
+from agrarian_builder.people import People
 from agrarian_builder.renderer import build_site
 
 
@@ -19,9 +23,26 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 @contextmanager
-def serve_site(documents, root):
-    """Serve an isolated build below /study, including its assets."""
-    build_site(documents, root / "study")
+def serve_site(
+    documents: list[Document], root: Path, *, people: People,
+) -> Iterator[tuple[str, Path]]:
+    """Serve an isolated build below /study, including its assets.
+
+    Parameters
+    ----------
+    documents
+        Modules from the test's input category.
+    root
+        Temporary directory containing and serving the generated site.
+    people
+        Team list from the same category as the documents.
+
+    Yields
+    ------
+    tuple of str and Path
+        Base HTTP address and filesystem path of the generated site.
+    """
+    build_site(documents, root / "study", people=people)
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(root)))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

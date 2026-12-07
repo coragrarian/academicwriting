@@ -39,7 +39,7 @@ from .course import learning_sequence, ordered_documents
 from .fingerprint import exercise_fingerprint
 from .model import Block, Document, Exercise, Feedback, Question, Section
 from .paths import RESERVED_MODULE_IDS, link_for, page_path
-from .people import COORDINATORS, DATA_PLATFORM, RESEARCH_TEAM
+from .people import People
 from .text import plain_text
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -361,7 +361,9 @@ def _page_navigation(documents: list[Document], root: Path) -> dict[Path, dict[s
     return page_navigation
 
 
-def build_site(documents: list[Document] | Document, output: Path) -> None:
+def build_site(
+    documents: list[Document] | Document, output: Path, *, people: People,
+) -> None:
     """Stage a complete portable site, then replace recognised output.
 
     Parameters
@@ -373,6 +375,8 @@ def build_site(documents: list[Document] | Document, output: Path) -> None:
         Generated site directory. An existing directory must contain the
         ``.agrarian-built`` marker; the same rule protects its ``.building``
         sibling from deletion on a subsequent attempt.
+    people
+        Public directory to render on the About page.
 
     Raises
     ------
@@ -513,9 +517,9 @@ def build_site(documents: list[Document] | Document, output: Path) -> None:
             metadata=metadata,
             module_exercise_counts={slug: len(ids) for slug, ids in module_ids.items()},
             home_module_title=_home_module_title,
-            coordinators=COORDINATORS,
-            research_team=RESEARCH_TEAM,
-            data_platform=DATA_PLATFORM,
+            coordinators=people.coordinators,
+            research_team=people.research_team,
+            data_platform=people.data_platform,
             site_data=site_data,
             total_exercises=len(module_ids[document.slug])
             if document

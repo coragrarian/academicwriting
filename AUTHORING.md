@@ -1,5 +1,7 @@
 # Authoring contract
 
+Start with [EDITING.md](EDITING.md) if you edit in the browser. You can skip the commands in the recipes because the publish workflow validates and builds the course. Developers run those commands, including `inspect --write` to refresh the committed record for the developer gate.
+
 This document is the normative reference for authoring course Markdown in `exercises/`. Every syntax example marked `markdown agrarian` below is parsed by the compiler and checked against publication policy in `tests/test_authoring.py`, and the error catalogue in Section 10 is checked against every `SourceError` raised by `agrarian_builder/parser.py` and `agrarian_builder/policy.py`.
 
 ---
@@ -789,7 +791,7 @@ Learner progress and responses are stored locally in the browser under `localSto
 | Move an exercise into a different subsection | Changes the exercise ID because the subsection slug is part of the ID |
 | Rename `#### Item X`, or insert, delete or reorder questions inside a container | Changes response IDs (`item-x-q1`, `context-q1`, …) or option positions |
 
-**Which edits clear drafts through the fingerprint.** Each exercise embeds a 16-character structural fingerprint derived from its scored responses (`id`, `kind`, `source_label`, plain-text prompt and plain-text options). Consistent with [CONTRIBUTING.md](CONTRIBUTING.md):
+**Which edits clear drafts through the fingerprint.** Each exercise embeds a 16-character structural fingerprint derived from its scored responses (`id`, `kind`, `source_label`, plain-text prompt and plain-text options). Consistent with [EDITING.md](EDITING.md#protect-learners-saved-work):
 
 - **Clears saved attempts on next visit:** changing the text of any option, answer-bank entry, inline-choice alternative or matching purpose (typo fixes included), renaming `#### Item X` (which changes its response IDs), adding or removing options, questions or Items, reordering options or responses, or changing a response's kind. When a learner revisits that exercise, the browser clears the old attempt, resets existing progress to `in-progress`, updates the stored fingerprint and notifies the learner; Home keeps any stale `completed` count until that exercise page is visited.
 - **Never clears drafts:** changing which option, alternative or mapping label is correct, editing typed-gap expected answers, or editing surrounding prose, `**Instructions:**`, authored feedback, `##` and `###` headings that keep their `id:` comments, module titles, module `order`, or worked `#### Model` sections. Existing checked attempts are re-scored against the updated answer key on load.
@@ -946,13 +948,15 @@ uv run --frozen agrarian build
 
 ## 10. Error catalogue
 
-Every `SourceError` message template raised by `agrarian_builder/parser.py` and `agrarian_builder/policy.py` is listed below. Each message is prefixed at runtime by its source context (file path, and subsection, exercise or Item title when applicable); `…` stands for a context-specific value.
+Every `SourceError` message template from the course, team-list and shared YAML checks is listed below. Each message starts with its source context. This includes the file path and, where applicable, the subsection, exercise, Item or team entry. `…` stands for a context-specific value.
 
 | Message template | Cause | Fix |
 | --- | --- | --- |
 | `Answer key requires interaction: typed-gap` | A gap references an `**Answer key:**` list, but neither the exercise nor the Item sets `interaction: typed-gap`. | Add `<!-- agrarian\ninteraction: typed-gap\n-->` in scope, or change `**Answer key:**` to `**Answer bank:**` for dropdown gaps. |
 | `HTML block containing a comment is not supported; remove the comment or the block` | An exercise contains a raw HTML block that mixes `<!--` with other markup. | Remove the comment from the HTML block, place ordinary comments on their own separate block, or replace the block with Markdown. |
-| `YAML must be a mapping` | Front matter or an `agrarian` metadata comment parsed as a YAML scalar or list rather than key–value pairs. | Write `key: value` pairs inside the front matter or metadata comment. |
+| `YAML must be a mapping` | The team list, front matter or an `agrarian` metadata comment contains a YAML scalar or list where key–value pairs are required. | Write `key: value` pairs at the top level of the team list or inside the front matter or metadata comment. |
+| `a named entry requires name` | A public team entry has no name, or it contains only spaces. | Supply the person's public name in `name`. |
+| `a placeholder must contain only placeholder: true` | A placeholder also has a name or another field. | Keep only `placeholder: true`, or replace the whole entry with a named entry. |
 | `answer bank has no canonical mappings` | An `**Answer bank:**` or `**Answer key:**` list contains no `<mark class="correct-answer">` label entries. | Mark at least one bullet entry with `<mark class="correct-answer">[label]</mark>` followed by its answer text. |
 | `answer bank/key or matching mappings require a bullet list` | The block immediately after `**Answer bank:**`, `**Answer key:**`, `**Purposes:**`, `**Endings:**` or `#### Answer bank` is not a bullet list. | Place a `- ...` bullet list directly after the declaration with no intervening blocks. |
 | `answer lists require one paragraph per entry` | A bullet item in a choice list, bank, key or matching list contains multiple paragraphs or a nested list. | Keep each option or mapping entry to a single paragraph with no nested sub-lists. |
@@ -971,6 +975,8 @@ Every `SourceError` message template raised by `agrarian_builder/parser.py` and 
 | `exercise number must equal its position …` | Under publication rules, a `### Exercise N` heading's number does not match its one-based position in its subsection. | Renumber the `### Exercise N` headings sequentially from 1 while keeping their explicit `id:` comments, or use a free title with an explicit `id:`. |
 | `exercise without a subsection` | A `###` heading appears before the first `##` subsection heading. | Add a `##` subsection heading (with its `id:` comment) before the `###` exercise. |
 | `expected a level-one title` | The module has no headings, or its first heading is not `#`. | Start the module body (after front matter) with a single `#` level-one heading. |
+| `expected a list of people` | `coordinators` or `research_team` does not contain a list. | Start each person on a new list item with a hyphen. Use `[]` for an empty group. |
+| `expected a mapping for a person` | A person is given as text or a list of values. | Use named fields such as `name` and `role` for each person. |
 | `expected exactly one level-one title` | The module contains two or more `#` level-one headings. | Keep one `#` heading for the module title and demote subheadings to `##` or deeper. |
 | `feedback references unknown gap …` | `feedback.gaps` names a label that does not appear among scored gaps in that scope. | Match every `feedback.gaps` key to a scored `[label]` blank in the same exercise or Item. |
 | `feedback references unknown option …` | `feedback.options` names a letter that does not appear on the labelled choice question in scope. | Match every `feedback.options` key to an `a)`-style option prefix in that scope. |
@@ -993,7 +999,7 @@ Every `SourceError` message template raised by `agrarian_builder/parser.py` and 
 | `item contains no supported question` | A scored `#### Item X` container has prose only and no response. | Add a supported question inside the Item, or rename it to `#### Model` if it is a worked example. |
 | `item without an exercise` | A `####` (or deeper) heading appears before any `###` exercise heading in the current subsection. | Place `#### Item X` or `#### Model` under a `###` exercise heading. |
 | `level-one title … must equal front matter title …` | Under publication rules, the `#` heading text does not match the front-matter `title`. | Make the `#` heading identical to the front-matter `title`. |
-| `malformed YAML: …` | Front matter or a metadata comment contains invalid YAML syntax, duplicate YAML keys, non-scalar keys or unsafe YAML tags. | Fix the YAML syntax, remove duplicate keys and use only plain scalar, list and mapping values. |
+| `malformed YAML: …` | The team list, front matter or a metadata comment contains invalid YAML syntax, duplicate YAML keys, non-scalar keys or unsafe YAML tags. | Fix the YAML syntax, remove duplicate keys and use only plain scalar, list and mapping values. |
 | `malformed inline choice or stray answer marker` | `<mark class="correct-answer">` appears in prose without forming a valid two-alternative inline choice (for example both sides marked or missing `\|`). | Use one marked side and one unmarked word (or auxiliary plus word) separated by `\|`, or remove the stray `<mark>` tag. |
 | `malformed or empty answer-bank entry` | An answer-bank, key or matching bullet entry has empty text after its label or contains a second `correct-answer` marker. | Provide non-empty answer text with at most one leading `<mark class="correct-answer">` label. |
 | `mapped answer for nonexistent gap …` | An answer bank or key defines a labelled mapping for a gap that never appears in any scored container. | Add the missing labelled blank in the exercise or remove the unused mapping (or leave it unlabelled as a bank distractor). |
@@ -1003,6 +1009,7 @@ Every `SourceError` message template raised by `agrarian_builder/parser.py` and 
 | `matching mappings require labelled entries` | An unlabelled bullet entry appears in `**Purposes:**` or `**Endings:**`. | Prefix every matching bullet with `<mark class="correct-answer">LABEL</mark>`. |
 | `matching requires a labelled two-column source table` | The source table for a matching exercise has fewer than two columns or no body rows. | Use a two-column Markdown table with a header row, separator row and at least one labelled body row. |
 | `matching row requires exactly two cells: …` | A body row in a matching source table has fewer or more than two unescaped `\|`-delimited cells. | Ensure every row has exactly two cells and escape literal pipes inside cell text as `\|`. |
+| `missing group` | One of the three required groups is absent. | Add the group named in the message. |
 | `mixed task and ordinary list entries` | A top-level bullet list in an exercise mixes `[x]`/`[ ]` task entries with plain bullet entries. | Make every entry in the list a task item, or split ordinary prose bullets into a separate list. |
 | `module id must be a lowercase URL-safe slug` | Front matter `id` contains uppercase letters, spaces, underscores, accents or invalid punctuation. | Change `id` to lowercase ASCII letters and digits separated by single hyphens. |
 | `module id … is reserved for the generated site` | A discovered module uses a reserved site ID (`about` or `assets`). | Rename the module's front-matter `id` (or filename when front matter is absent) so it does not collide with generated routes or `assets/`. |
@@ -1011,12 +1018,19 @@ Every `SourceError` message template raised by `agrarian_builder/parser.py` and 
 | `no Markdown modules found` | Directory discovery found no `*.md` files under the given source directory. | Pass a directory containing module `.md` files or add a module under `exercises/`. |
 | `no level-two subsections` | A module has a `#` title but no `##` subsection headings. | Add at least one `##` subsection heading with its `id:` comment. |
 | `option feedback requires one labelled choice question in its scope` | `feedback.options` is declared in a scope containing zero or multiple choice questions with `a)`-style labels. | Place `feedback.options` in a scope with exactly one labelled choice question (or move choices into separate `#### Item` scopes). |
+| `placeholder must be true or false` | `placeholder` is neither the boolean `true` nor `false`. | Use unquoted `true` for a placeholder or omit the field for a named person. |
+| `portrait must be a relative path inside static/` | A portrait path starts at a filesystem root or names a drive. | Use a path such as `people/name.jpg` within `static/`. |
+| `portrait must not contain '..'` | A portrait path contains a parent-directory step. | Refer directly to the file within `static/`, such as `people/name.jpg`. |
+| `portrait … must be a file inside static/` | The portrait path does not lead to a file inside `static/`. | Upload the image and check the spelling and capitalisation of its path. |
+| `profile_url must start with https://` | A public profile address uses another prefix. | Use the address beginning with `https://` or omit the field. |
 | `publication requires an explicit exercise id` | Under publication rules, a `###` exercise heading lacks an immediate `<!-- agrarian\nid: ...\n-->` comment. | Add a dedicated `<!-- agrarian\nid: <slug>\n-->` comment directly after the `###` heading. |
 | `publication requires an explicit subsection id` | Under publication rules, a `##` subsection heading lacks an immediate `<!-- agrarian\nid: ...\n-->` comment. | Add a dedicated `<!-- agrarian\nid: <slug>\n-->` comment directly after the `##` heading. |
 | `publication requires front matter with id and title` | Under publication rules, a module file omits leading YAML front matter. | Add leading `---` front matter specifying at least `id` and `title`. |
 | `task-list answers must be a top-level bullet list` | A `[x]`/`[ ]` task item appears inside an ordered list, blockquote or nested list in an exercise. | Move task-list choices to a top-level `- [x]` / `- [ ]` bullet list. |
 | `typed-gap metadata has no labelled gaps` | An exercise or Item declares `interaction: typed-gap`, but contains no typed-gap responses. | Add labelled blanks paired with `**Answer key:**`, or remove `interaction: typed-gap`. |
 | `typed-gap requires an Answer key` | A blank in a `typed-gap` scope is paired with `**Answer bank:**` or matching mappings instead of `**Answer key:**`. | Rename the declaration to `**Answer key:**` and label every entry. |
+| `unknown field …` | A person's entry includes an unsupported field. | Correct the field name or remove the field. |
+| `unknown group` | The team list includes an unsupported group. | Use only `coordinators`, `research_team` and `data_platform` at the top level. |
 | `unrecognised declaration …; write …` | A paragraph or `####` heading in an exercise looks like an answer declaration but does not match a canonical form. | Rewrite it using the suggested canonical form (for example `**Answer bank:**`). |
 | `unrecognised metadata comment; write <!-- agrarian on its own line` | A metadata-like HTML comment (block or inline) does not match the exact `<!-- agrarian\n...\n-->` form. | Place `<!-- agrarian` on its own line in a block comment, followed by YAML lines and `-->`. |
 | `unsupported answer/metadata structure` | Rendered exercise HTML still contains a `correct-answer` marker or `<!-- agrarian` comment (for example an inline metadata comment or raw markup inside a table/blockquote). | Place metadata comments as top-level blocks on their own lines and use supported answer syntax. |
@@ -1028,5 +1042,25 @@ Every `SourceError` message template raised by `agrarian_builder/parser.py` and 
 | `unterminated front matter` | A module file starts with `---` but has no closing `---` line. | Add a closing `---` line at the end of the YAML front matter. |
 | `… declaration has no list` | `**Answer bank:**`, `**Answer key:**`, `**Purposes:**`, `**Endings:**` or `#### Answer bank` appears at the end of an exercise with no following list. | Follow the declaration immediately with its bullet list of mappings. |
 | `… has no correct answer` | A non-typed question was constructed with no option marked correct. | Mark at least one option as correct in the exercise source. |
+| `… must be text` | A person's text field contains a value such as a number, boolean or list. | Write text for the named field, using quotes if the value could be read as a number or boolean. |
 | `… outside an exercise; move it under a ### exercise heading` | Module or subsection overview prose contains an `answer marker`, `labelled gap`, `task-list answer`, `answer declaration` or unconsumed `metadata comment` outside code spans/blocks. | Move the exercise construct under a `###` exercise heading, or wrap documentation examples in inline code or a fenced code block. |
 | `…, gap […]: linked item must contain one single-choice question` | A shared-scope blank links to `#### Item <label>`, but that Item does not contain exactly one `single-choice` question. | Ensure the linked `#### Item <label>` contains one `single-choice` task list, or supply an `**Answer bank:**` instead. |
+
+---
+
+## 11. The team list
+
+The root file `people.yml` supplies the public team directory on About. Use
+three groups. `coordinators` and `research_team` are lists in display order.
+`data_platform` is one entry.
+
+A named entry requires `name`. The fields `role`, `affiliation` and
+`contribution` are optional text. A placeholder consists only of
+`placeholder: true`. Omit `placeholder` or set it to `false` for a named entry.
+
+Use `portrait` for an existing image within `static/`, for example
+`people/name.jpg`. Its path must be relative and must not contain `..`.
+An optional `profile_url` must start with `https://`.
+
+The publication check reads this file alongside the course files. Use the
+[Editing guide](EDITING.md#add-a-team-member-or-portrait) for browser instructions.

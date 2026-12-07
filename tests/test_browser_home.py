@@ -6,7 +6,7 @@ import pytest
 from browser_support import open_exercise, respond
 from playwright.sync_api import expect
 
-pytestmark = [pytest.mark.browser, pytest.mark.canonical]
+pytestmark = [pytest.mark.browser, pytest.mark.snapshot]
 
 
 def seed_progress(page, counts):

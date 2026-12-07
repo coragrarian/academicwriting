@@ -116,6 +116,7 @@ def test_synthetic_authoring_contract_and_cli(tmp_path, synthetic_documents):
     assert [q.correct_indices for q in matching] == [[1], [0]]
     source = tmp_path / "exercises"
     shutil.copytree(SYNTHETIC_COURSE, source)
+    shutil.copyfile(SYNTHETIC_COURSE / "people.yml", tmp_path / "people.yml")
     (source / "nested").mkdir()
     (source / "00-last.md").rename(source / "nested/00-last.md")
     assert [doc.slug for doc in discover_documents(source)] == [doc.slug for doc in synthetic_documents]
@@ -130,7 +131,7 @@ def test_synthetic_authoring_contract_and_cli(tmp_path, synthetic_documents):
 
 
 @pytest.mark.parametrize("entity", ["subsection", "exercise", "module"])
-def test_additive_markdown_changes_only_expected_structure(tmp_path, entity):
+def test_additive_markdown_changes_only_expected_structure(tmp_path, entity, synthetic_people):
     source = tmp_path / "source"
     shutil.copytree(SYNTHETIC_COURSE, source)
     fourth = source / "00-last.md"
@@ -138,7 +139,7 @@ def test_additive_markdown_changes_only_expected_structure(tmp_path, entity):
         fourth.unlink()
     output = tmp_path / "site"
     before_documents = discover_documents(source)
-    build_site(before_documents, output)
+    build_site(before_documents, output, people=synthetic_people)
     before = structure(output, before_documents)
     initial_bytes = file_bytes(output)
     expected = copy.deepcopy(before)
@@ -170,7 +171,7 @@ def test_additive_markdown_changes_only_expected_structure(tmp_path, entity):
         expected["tree_exercises"].add(identifier)
 
     after_documents = discover_documents(source)
-    build_site(after_documents, output)
+    build_site(after_documents, output, people=synthetic_people)
     after = structure(output, after_documents)
     assert_shape(after, after_documents)
     assert after["paths"] - before["paths"] == added_paths
@@ -195,18 +196,20 @@ def test_additive_markdown_changes_only_expected_structure(tmp_path, entity):
     if entity == "module":
         fourth.unlink()
         restored_documents = discover_documents(source)
-        build_site(restored_documents, output)
+        build_site(restored_documents, output, people=synthetic_people)
         assert structure(output, restored_documents) == before
         assert file_bytes(output) == initial_bytes
 
 
-def test_rendering_preserves_semantic_model_and_sources(tmp_path, synthetic_documents):
+def test_rendering_preserves_semantic_model_and_sources(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     before_model = [asdict(doc) for doc in synthetic_documents]
     before_sources = {Path(doc.source_path): Path(doc.source_path).read_bytes() for doc in synthetic_documents}
     output = tmp_path / "site"
-    build_site(list(reversed(synthetic_documents)), output)
+    build_site(list(reversed(synthetic_documents)), output, people=synthetic_people)
     first = file_bytes(output)
-    build_site(synthetic_documents, output)
+    build_site(synthetic_documents, output, people=synthetic_people)
     assert file_bytes(output) == first
     assert [asdict(doc) for doc in synthetic_documents] == before_model
     assert {path: path.read_bytes() for path in before_sources} == before_sources
@@ -227,9 +230,11 @@ def test_rendering_preserves_semantic_model_and_sources(tmp_path, synthetic_docu
     assert payload["questions"]["item-b-q1"]["gap_feedback"] == "Use the second label."
 
 
-def test_render_failure_preserves_previous_output_and_marked_staging_can_retry(tmp_path, synthetic_documents, monkeypatch):
+def test_render_failure_preserves_previous_output_and_marked_staging_can_retry(
+    tmp_path, synthetic_documents, monkeypatch, synthetic_people,
+):
     output = tmp_path / "site"
-    build_site(synthetic_documents, output)
+    build_site(synthetic_documents, output, people=synthetic_people)
     before = file_bytes(output)
     templates = tmp_path / "templates"
     shutil.copytree(ROOT / "templates", templates)
@@ -237,23 +242,25 @@ def test_render_failure_preserves_previous_output_and_marked_staging_can_retry(t
     with monkeypatch.context() as patch:
         patch.setattr(renderer, "TEMPLATES", templates)
         with pytest.raises(TemplateNotFound, match="exercise.html"):
-            build_site(synthetic_documents, output)
+            build_site(synthetic_documents, output, people=synthetic_people)
     assert file_bytes(output) == before
     staging = tmp_path / "site.building"
     assert (staging / ".agrarian-built").is_file()
     assert (staging / synthetic_documents[0].slug / "index.html").is_file()
-    build_site(synthetic_documents, output)
+    build_site(synthetic_documents, output, people=synthetic_people)
     assert file_bytes(output) == before
     assert not staging.exists()
 
 
-def test_reserved_module_path_cannot_replace_about_or_existing_output(tmp_path, synthetic_documents):
+def test_reserved_module_path_cannot_replace_about_or_existing_output(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     output = tmp_path / "site"
-    build_site(synthetic_documents, output)
+    build_site(synthetic_documents, output, people=synthetic_people)
     before = file_bytes(output)
     document = replace(synthetic_documents[0], slug="about", source_path="reserved.md")
     with pytest.raises(ValueError, match="reserved.md.*about.*public About"):
-        build_site(document, output)
+        build_site(document, output, people=synthetic_people)
     assert file_bytes(output) == before
     assert not (tmp_path / "site.building").exists()
 
@@ -261,6 +268,7 @@ def test_reserved_module_path_cannot_replace_about_or_existing_output(tmp_path, 
 def test_fifth_markdown_module_automatically_enters_the_complete_site(tmp_path, monkeypatch, capsys):
     source = tmp_path / "exercises"
     shutil.copytree(SYNTHETIC_COURSE, source)
+    shutil.copyfile(SYNTHETIC_COURSE / "people.yml", tmp_path / "people.yml")
     monkeypatch.chdir(tmp_path)
     assert main(["build"]) == 0
     before_documents = discover_documents(source)
@@ -320,6 +328,7 @@ Choose the final label.
 def test_editing_source_replaces_existing_pages_with_stable_identity(tmp_path, monkeypatch):
     source = tmp_path / "exercises"
     shutil.copytree(SYNTHETIC_COURSE, source)
+    shutil.copyfile(SYNTHETIC_COURSE / "people.yml", tmp_path / "people.yml")
     path = source / "30-first.md"
     authored = path.read_text()
     monkeypatch.chdir(tmp_path)

@@ -1,4 +1,4 @@
-"""Validate authored Markdown, inspect the course manifest or build the site."""
+"""Validate, inspect, build or preview the course."""
 
 import argparse
 import difflib
@@ -8,13 +8,26 @@ from pathlib import Path
 
 from jinja2 import TemplateError
 
+from . import renderer
 from .manifest import course_manifest, format_manifest
 from .parser import SourceError, discover_documents
+from .people import load_people
 from .policy import check_publication
+from .preview import serve_preview
 from .renderer import build_site
+from .validation_report import annotation, append_summary, failure_summary
 
 COURSE_SOURCE = Path("exercises")
+PEOPLE_PATH = Path("people.yml")
 MANIFEST_PATH = Path("course.manifest.json")
+DEFAULT_OUTPUT = Path("_site")
+
+
+def _preview_port(value: str) -> int:
+    port = int(value)
+    if not 0 <= port <= 65535:
+        raise argparse.ArgumentTypeError("port must be between 0 and 65535")
+    return port
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -30,10 +43,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     validate_command = commands.add_parser(
         "validate",
-        help="Validate Markdown without generating site output.",
+        help="Check course files and the team list without building the site.",
         description=(
-            "Validate Markdown without generating site output. Publication rules "
-            "apply when validating exercises/; a single file or any other directory "
+            "Validate Markdown without generating site output. Publication rules and "
+            "the team-list check apply to exercises/. A single file or any other directory "
             "is checked for grammar only."
         ),
     )
@@ -47,14 +60,39 @@ def main(argv: Sequence[str] | None = None) -> int:
             "apply to exercises/, other sources are checked for grammar only)."
         ),
     )
+    validate_command.add_argument(
+        "--annotate",
+        action="store_true",
+        help="Report failures as GitHub Actions error annotations.",
+    )
+    validate_command.add_argument(
+        "--summary",
+        metavar="FILE",
+        type=Path,
+        help="Append the result to a Markdown summary.",
+    )
     build_command = commands.add_parser(
         "build", help="Validate and rebuild the complete course from exercises/."
     )
     build_command.add_argument(
         "--output",
         type=Path,
-        default=Path("_site"),
+        default=DEFAULT_OUTPUT,
         help="Recognised build output directory (default: _site/).",
+    )
+    preview_command = commands.add_parser(
+        "preview",
+        help="Build and serve the complete course locally.",
+        description=(
+            "Build the complete course and serve it on 127.0.0.1. "
+            "The generated 404 page links to the production site."
+        ),
+    )
+    preview_command.add_argument(
+        "--port", type=_preview_port, default=8000, help="Loopback port (default: 8000).",
+    )
+    preview_command.add_argument(
+        "--no-open", action="store_true", help="Leave the browser closed.",
     )
     inspect_command = commands.add_parser(
         "inspect",
@@ -101,10 +139,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         source = arguments.source or COURSE_SOURCE
     else:
         source = COURSE_SOURCE
+    read_files: set[Path] = set()
+    checked_team = False
     try:
-        documents = discover_documents(source)
+        documents = discover_documents(source, read_files=read_files)
         if source.resolve() == COURSE_SOURCE.resolve():
             check_publication(documents)
+            if arguments.command == "validate":
+                # A SourceError from this loader diagnoses the file it has just read.
+                read_files.add(PEOPLE_PATH)
+                load_people(PEOPLE_PATH, renderer.STATIC)
+                checked_team = True
         if arguments.command == "inspect":
             rendered = format_manifest(course_manifest(documents))
             if arguments.write:
@@ -133,15 +178,38 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             sys.stdout.write(rendered)
             return 0
-        if arguments.command == "build":
-            build_site(documents, arguments.output)
+        if arguments.command in {"build", "preview"}:
+            output = DEFAULT_OUTPUT if arguments.command == "preview" else arguments.output
+            people = load_people(PEOPLE_PATH, renderer.STATIC)
+            build_site(documents, output, people=people)
+            if arguments.command == "preview":
+                serve_preview(output, arguments.port, open_browser=not arguments.no_open)
+                return 0
     except (OSError, SourceError, ValueError, TemplateError) as error:
+        if arguments.command == "validate":
+            if arguments.annotate:
+                print(annotation(read_files, error), flush=True)
+            if arguments.summary is not None:
+                try:
+                    append_summary(arguments.summary, failure_summary(error))
+                except OSError as summary_error:
+                    print(f"Cannot write validation summary: {summary_error}", file=sys.stderr)
         parser.exit(1, f"{arguments.command.capitalize()} failed: {error}\n")
 
     sections = sum(len(document.sections) for document in documents)
     exercises = sum(
         len(section.exercises) for document in documents for section in document.sections
     )
+    if arguments.command == "validate" and arguments.summary is not None:
+        counts = ((len(documents), "module"), (sections, "subsection"), (exercises, "exercise"))
+        labels = [f"{count} {unit if count == 1 else unit + 's'}" for count, unit in counts]
+        team = ", and the team list" if checked_team else ""
+        try:
+            append_summary(
+                arguments.summary, f"Checked {labels[0]}, {labels[1]} and {labels[2]}{team}.\n",
+            )
+        except OSError as error:
+            parser.exit(1, f"Cannot write validation summary: {error}\n")
     print(f"Modules: {len(documents)}; subsections: {sections}; exercises: {exercises}")
     if arguments.command == "validate":
         print(f"Validated: {source}")

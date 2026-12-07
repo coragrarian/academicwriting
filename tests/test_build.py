@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, SNAPSHOT_COURSE
 from site_support import (
     PRODUCTION_URL,
     Page,
@@ -32,19 +32,21 @@ from agrarian_builder.contracts import (
     HomeSiteData,
     QuestionPayload,
 )
+from agrarian_builder.model import Document
 from agrarian_builder.parser import parse_document
+from agrarian_builder.people import People
 from agrarian_builder.renderer import build_site
 
 
-def test_complete_build(tmp_path, course_documents):
-    documents = course_documents
+def test_complete_build(tmp_path, course_inputs):
+    documents, people = course_inputs
     exercises = [entry for doc in documents for section in doc.sections for entry in section.exercises]
     output = tmp_path / "study"
     sources = {
         Path(doc.source_path): sha256(Path(doc.source_path).read_bytes()).hexdigest()
         for doc in documents
     }
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     pages = {path: Page(path.read_text()) for path in output.rglob("*.html")}
     assert len(pages) == len(course_sequence(documents)) + 3
     assert len([page for page in pages.values() if "answer-key" in page.scripts]) == len(exercises)
@@ -73,6 +75,8 @@ def test_complete_build(tmp_path, course_documents):
         }
         assert source.count("data-site-navigation") == (0 if public_page else 1)
         assert source.count("data-page-content") == 1
+        assert "<!-- agrarian" not in source
+        assert 'class="correct-answer"' not in source
         header_links = [attrs for tag, attrs in page.regions["header"] if tag == "a"]
         assert [attrs.get("class") for attrs in header_links] == [
             "site-name", "course-link", "about-link",
@@ -92,10 +96,6 @@ def test_complete_build(tmp_path, course_documents):
         ]
         assert len(about_links) == 1
         assert local_link_target(output, path, about_links[0]["href"]) == output / "about/index.html"
-        assert "<!-- agrarian" not in source
-        assert 'class="correct-answer"' not in source
-        assert "[x]" not in source
-        assert "@@" not in source
         nav_nodes = {
             attrs["data-nav-node"]: attrs
             for _, attrs in page.elements
@@ -143,14 +143,6 @@ def test_complete_build(tmp_path, course_documents):
             assert ("open" in attrs) == ("data-nav-current" in attrs)
             if node_id.startswith("module:"):
                 assert ("open" in attrs) == (node_id == f"module:{data['module']}")
-        for link in page.links:
-            target = urlsplit(link)
-            resolved = local_link_target(output, path, link)
-            if resolved is None:
-                continue
-            assert resolved.is_file(), f"{path}: unresolved link {link}"
-            if target.fragment:
-                assert target.fragment in pages[resolved].ids, f"{path}: missing fragment {link}"
         assets = ("styles.css",)
         if path.relative_to(output) == Path("index.html"):
             assets += ("progress.js", "home.js")
@@ -246,18 +238,58 @@ def test_complete_build(tmp_path, course_documents):
         for path in output.rglob("*")
         if path.is_file()
     }
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     assert {
         path.relative_to(output): path.read_bytes()
         for path in output.rglob("*")
         if path.is_file()
     } == first_build
 
+@pytest.mark.snapshot
+def test_fixed_sources_render_without_raw_markers_and_with_resolvable_links(
+    tmp_path: Path,
+    documents: list[Document],
+    synthetic_documents: list[Document],
+    snapshot_people: People,
+    synthetic_people: People,
+) -> None:
+    samples = (
+        ("snapshot", documents, snapshot_people),
+        ("synthetic", synthetic_documents, synthetic_people),
+    )
+    for name, sample, people in samples:
+        output = tmp_path / name
+        build_site(sample, output, people=people)
+        pages = {path: Page(path.read_text()) for path in output.rglob("*.html")}
+        for path, page in pages.items():
+            source = path.read_text()
+            public_page = path.relative_to(output) in {
+                Path("index.html"), Path("about/index.html"), Path("404.html"),
+            }
+            assert source.count("data-site-navigation") == (0 if public_page else 1)
+            assert source.count("data-page-content") == 1
+            assert "<!-- agrarian" not in source
+            assert 'class="correct-answer"' not in source
+            assert "[x]" not in source
+            assert "@@" not in source
+            for link in page.links:
+                target = urlsplit(link)
+                resolved = local_link_target(output, path, link)
+                if resolved is None:
+                    continue
+                assert resolved.is_file(), f"{path}: unresolved link {link}"
+                if target.fragment:
+                    assert target.fragment in pages[resolved].ids, (
+                        f"{path}: missing fragment {link}"
+                    )
 
-def test_public_pages_exclude_course_runtime_and_traversal(tmp_path, synthetic_documents):
+
+def test_public_pages_exclude_course_runtime_and_traversal(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     documents = synthetic_documents
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=synthetic_people)
     module = Page((output / documents[0].slug / "index.html").read_text())
     expected_data = json.loads(module.scripts["site-data"])
     assert expected_data["modules"] == {
@@ -299,10 +331,10 @@ def test_public_pages_exclude_course_runtime_and_traversal(tmp_path, synthetic_d
         assert page.title == expected_title
 
 
-@pytest.mark.canonical
-def test_home_and_about_public_content(tmp_path, documents):
+@pytest.mark.snapshot
+def test_home_and_about_public_content(tmp_path, documents, snapshot_people):
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     home_source = (output / "index.html").read_text()
     home = Page(home_source)
     assert "course" in home.ids
@@ -417,9 +449,11 @@ def test_home_and_about_public_content(tmp_path, documents):
     )
 
 
-def test_home_research_action_reuses_directional_navigation(tmp_path, synthetic_documents):
+def test_home_research_action_reuses_directional_navigation(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     output = tmp_path / "site"
-    build_site(synthetic_documents, output)
+    build_site(synthetic_documents, output, people=synthetic_people)
     source = (output / "index.html").read_text()
     action = next(
         attrs for tag, attrs in Page(source).elements
@@ -440,10 +474,12 @@ def test_home_research_action_reuses_directional_navigation(tmp_path, synthetic_
         )
 
 
-@pytest.mark.canonical
-def test_public_team_uses_named_roles_and_anonymous_member_slots(tmp_path, documents):
+@pytest.mark.snapshot
+def test_public_team_uses_named_roles_and_anonymous_member_slots(
+    tmp_path, documents, snapshot_people,
+):
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     names = ["Deise Prina Dutra", "Gustavo Leal Teixeira", "Danilo Duarte Costa", "Jhonatan H. Lopes"]
     home_source = (output / "index.html").read_text()
     about_source = (output / "about/index.html").read_text()
@@ -500,7 +536,9 @@ def test_public_team_uses_named_roles_and_anonymous_member_slots(tmp_path, docum
 
 
 @pytest.mark.parametrize("path", ["index.html", "about/index.html"])
-def test_people_component_supports_optional_portrait_and_metadata(tmp_path, synthetic_documents, monkeypatch, path):
+def test_people_component_supports_optional_portrait_and_metadata(
+    tmp_path, synthetic_documents, monkeypatch, path, synthetic_people,
+):
     documents = synthetic_documents
     assets = tmp_path / "static"
     shutil.copytree(ROOT / "static", assets)
@@ -508,18 +546,20 @@ def test_people_component_supports_optional_portrait_and_metadata(tmp_path, synt
     # A local PNG fixture exercises asset routing, without fetching a person's image.
     portrait = assets / "people/test-portrait.png"
     portrait.write_bytes((ROOT / "static/institutions/logo-ufmg-fale.png").read_bytes())
+    people = synthetic_people
     person = replace(
-        renderer.COORDINATORS[0], portrait="people/test-portrait.png",
+        people.coordinators[0], portrait="people/test-portrait.png",
         affiliation="Verified test affiliation", profile_url="https://example.org/profile",
         contribution="Verified test contribution",
     )
     monkeypatch.setattr(renderer, "STATIC", assets)
-    monkeypatch.setattr(renderer, "COORDINATORS", (
-        person, *(replace(member, portrait=None) for member in renderer.COORDINATORS[1:]),
-    ))
-    monkeypatch.setattr(renderer, "DATA_PLATFORM", replace(renderer.DATA_PLATFORM, portrait=None))
+    people = replace(
+        people,
+        coordinators=(person, *(replace(member, portrait=None) for member in people.coordinators[1:])),
+        data_platform=replace(people.data_platform, portrait=None),
+    )
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     page_path = output / path
     page = Page(page_path.read_text())
     images = [
@@ -543,7 +583,9 @@ def test_people_component_supports_optional_portrait_and_metadata(tmp_path, synt
     assert any(attrs.get("href") == person.profile_url for _, attrs in page.elements)
 
 
-def test_home_contents_follow_supplied_modules_and_preserve_unrecognised_titles(tmp_path, synthetic_documents):
+def test_home_contents_follow_supplied_modules_and_preserve_unrecognised_titles(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     # A reduced, reordered course catches canonical paths or counts baked into Home.
     alpha, beta = synthetic_documents[:2]
     modules = [
@@ -551,7 +593,7 @@ def test_home_contents_follow_supplied_modules_and_preserve_unrecognised_titles(
         replace(beta, title="Neutral descriptions", order=0),
     ]
     output = tmp_path / "site"
-    build_site(modules, output)
+    build_site(modules, output, people=synthetic_people)
     source = (output / "index.html").read_text()
     home = Page(source)
     start = next(attrs for _, attrs in home.elements if attrs.get("class") == "contents-link")
@@ -612,10 +654,12 @@ def test_home_contents_follow_supplied_modules_and_preserve_unrecognised_titles(
         "Interactive exercise 1 on “Purpose of the Methods section” in the module “The Methods section”.",
     ),
 ])
-@pytest.mark.canonical
-def test_publication_metadata_for_each_page_type(tmp_path, documents, path, title, description):
+@pytest.mark.snapshot
+def test_publication_metadata_for_each_page_type(
+    tmp_path, documents, path, title, description, snapshot_people,
+):
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     page = Page((output / path).read_text())
     assert page.title == title
     metadata = {}
@@ -648,10 +692,12 @@ def test_publication_metadata_for_each_page_type(tmp_path, documents, path, titl
     assert f'--accent: {metadata["theme-color"]};' in (output / "assets/styles.css").read_text()
 
 
-def test_publication_assets_are_local_and_sized_for_their_purpose(tmp_path, synthetic_documents):
+def test_publication_assets_are_local_and_sized_for_their_purpose(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     documents = synthetic_documents
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=synthetic_people)
     favicon = ET.parse(output / "assets/favicon.svg").getroot()
     _, _, width, height = map(float, favicon.attrib["viewBox"].split())
     assert width == height > 0
@@ -679,10 +725,12 @@ def test_publication_assets_are_local_and_sized_for_their_purpose(tmp_path, synt
     assert not list(output.rglob("*.webmanifest"))
 
 
-def test_not_found_is_a_public_fallback_with_safe_recovery_links(tmp_path, synthetic_documents):
+def test_not_found_is_a_public_fallback_with_safe_recovery_links(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     documents = synthetic_documents
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=synthetic_people)
     path = output / "404.html"
     page = Page(path.read_text())
     assert page.headings == [("h1", "Page not found")]
@@ -702,10 +750,10 @@ def test_not_found_is_a_public_fallback_with_safe_recovery_links(tmp_path, synth
             assert local_link_target(output, path, href).is_file()
 
 
-def test_sitemap_contains_exactly_the_normal_content_in_course_order(tmp_path, course_documents):
-    documents = course_documents
+def test_sitemap_contains_exactly_the_normal_content_in_course_order(tmp_path, course_inputs):
+    documents, people = course_inputs
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     root = ET.parse(output / "sitemap.xml").getroot()
     namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
     assert root.tag == namespace + "urlset"
@@ -721,18 +769,39 @@ def test_sitemap_contains_exactly_the_normal_content_in_course_order(tmp_path, c
     for node in root:
         assert node.tag == namespace + "url"
         assert [child.tag for child in node] == [namespace + "loc"]
-    assert not any("404" in url or "localhost" in url or "127.0.0.1" in url for url in urls)
     for url in urls:
         assert url.startswith(PRODUCTION_URL) and url.endswith("/")
         assert local_link_target(output, output / "index.html", url).is_file()
     assert not (output / "robots.txt").exists()
 
 
-@pytest.mark.canonical
-def test_global_footer_has_portable_institutional_and_utility_links(tmp_path, synthetic_documents):
-    documents = synthetic_documents
+@pytest.mark.snapshot
+def test_fixed_sitemaps_exclude_fallback_and_preview_urls(
+    tmp_path: Path,
+    documents: list[Document],
+    synthetic_documents: list[Document],
+    snapshot_people: People,
+    synthetic_people: People,
+) -> None:
+    namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    samples = (
+        ("snapshot", documents, snapshot_people),
+        ("synthetic", synthetic_documents, synthetic_people),
+    )
+    for name, sample, people in samples:
+        output = tmp_path / name
+        build_site(sample, output, people=people)
+        root = ET.parse(output / "sitemap.xml").getroot()
+        urls = [node.find(namespace + "loc").text for node in root]
+        assert not any("404" in url or "localhost" in url or "127.0.0.1" in url for url in urls)
+
+
+@pytest.mark.snapshot
+def test_global_footer_has_portable_institutional_and_utility_links(
+    tmp_path, documents, snapshot_people,
+):
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     destinations = {
         "logo-ufmg-fale.png": ("https://www.ufmg.br/", "UFMG (Faculdade de Letras)"),
         "logo-ufvjm.png": ("https://portal.ufvjm.edu.br/", "UFVJM"),
@@ -792,10 +861,12 @@ def test_global_footer_has_portable_institutional_and_utility_links(tmp_path, sy
     "alpha/choosing-a-label/index.html",
     "alpha/choosing-a-label/exercise-1/index.html",
 ])
-def test_institutional_images_are_portable_and_unmodified(tmp_path, synthetic_documents, path):
+def test_institutional_images_are_portable_and_unmodified(
+    tmp_path, synthetic_documents, path, synthetic_people,
+):
     documents = synthetic_documents
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=synthetic_people)
     page_path = output / path
     page = Page(page_path.read_text())
     images = [attrs for tag, attrs in page.elements if tag == "img" and "institution-logo" in attrs.get("class", "").split()]
@@ -826,10 +897,10 @@ def test_institutional_images_are_portable_and_unmodified(tmp_path, synthetic_do
             assert int(attrs["height"]) == int.from_bytes(source_bytes[20:24])
 
 
-def test_single_module_build_remains_available(tmp_path, synthetic_documents):
+def test_single_module_build_remains_available(tmp_path, synthetic_documents, synthetic_people):
     document = synthetic_documents[1]
     output = tmp_path / "site"
-    build_site(document, output)
+    build_site(document, output, people=synthetic_people)
     sequence = course_sequence([document])
     assert len(list(output.rglob("*.html"))) == len(sequence) + 3
     assert (output / "about/index.html").is_file()
@@ -844,10 +915,10 @@ def test_single_module_build_remains_available(tmp_path, synthetic_documents):
     ]
 
 
-def test_whole_course_navigation_graph(tmp_path, course_documents):
-    documents = course_documents
+def test_whole_course_navigation_graph(tmp_path, course_inputs):
+    documents, people = course_inputs
     output = (tmp_path / "study").resolve()
-    build_site(documents, output)
+    build_site(documents, output, people=people)
     sequence = course_sequence(documents)
     assert len(sequence) == len(set(sequence))
     assert Path("about/index.html") not in sequence
@@ -895,12 +966,14 @@ def test_whole_course_navigation_graph(tmp_path, course_documents):
     assert backwards == list(reversed(sequence))
 
 
-@pytest.mark.canonical
-def test_orientation_purpose_display_order_preserves_answer_keys(tmp_path, documents):
+@pytest.mark.snapshot
+def test_orientation_purpose_display_order_preserves_answer_keys(
+    tmp_path, documents, snapshot_people,
+):
     exercise = documents[0].sections[0].exercises[0]
     before = asdict(exercise)
     output = tmp_path / "study"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     assert asdict(exercise) == before
     path = output / "introduction/the-introduction-section-of-research-papers/exercise-1/index.html"
     page = Page(path.read_text())
@@ -927,27 +1000,30 @@ def test_orientation_purpose_display_order_preserves_answer_keys(tmp_path, docum
         "- <mark class=\"correct-answer\">C</mark> Three"
     ),
 ])
-@pytest.mark.canonical
-def test_presentation_order_does_not_restrict_alternative_module_sources(tmp_path, interaction):
+@pytest.mark.snapshot
+def test_presentation_order_does_not_restrict_alternative_module_sources(
+    tmp_path, interaction, introduction, snapshot_people,
+):
     source = (
-        "---\nid: introduction\ntitle: The Introduction section\norder: 1\n---\n\n"
-        "# The Introduction section\n\n"
-        "## The Introduction section of research papers\n\n"
+        f"---\nid: {introduction.slug}\ntitle: {introduction.title}\n"
+        f"order: {introduction.order}\n---\n\n"
+        f"# {introduction.title}\n\n"
+        f"## {introduction.sections[0].title}\n\n"
         "### Exercise 1\n\n" + interaction
     )
     output = tmp_path / "site"
-    build_site(parse_document(source), output)
+    build_site(parse_document(source), output, people=snapshot_people)
     assert len(list(output.rglob("*.html"))) == 6
     assert (output / "about/index.html").is_file()
 
 
-def test_slash_title_breaks_keep_text_and_html_escaping(tmp_path):
+def test_slash_title_breaks_keep_text_and_html_escaping(tmp_path, synthetic_people):
     document = parse_document(
         "# Module\n\n## Context/background\n\n### Exercise 1\n\n- [x] Yes\n- [ ] No"
     )
     document.sections[0].title = "Context/background & <script>title</script>"
     output = tmp_path / "site"
-    build_site(document, output)
+    build_site(document, output, people=synthetic_people)
     for path in output.rglob("*.html"):
         assert "<script>title</script>" not in path.read_text()
     for path in [
@@ -962,11 +1038,13 @@ def test_slash_title_breaks_keep_text_and_html_escaping(tmp_path):
         )
 
 
-@pytest.mark.canonical
+@pytest.mark.snapshot
 def test_normal_cli_discovers_all_modules(tmp_path):
+    shutil.copytree(SNAPSHOT_COURSE, tmp_path / "exercises")
+    shutil.copyfile(SNAPSHOT_COURSE / "people.yml", tmp_path / "people.yml")
     result = subprocess.run(
         [sys.executable, str(ROOT / "build.py"), "--output", str(tmp_path / "site")],
-        cwd=ROOT,
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
@@ -978,10 +1056,10 @@ def test_normal_cli_discovers_all_modules(tmp_path):
     assert len(list((tmp_path / "site").rglob("*.html"))) == 57
 
 
-@pytest.mark.canonical
-def test_discussion_follows_results_and_terminates_course(tmp_path, documents):
+@pytest.mark.snapshot
+def test_discussion_follows_results_and_terminates_course(tmp_path, documents, snapshot_people):
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     section = Path("discussion/the-discussion-section-of-research-papers")
     transition = [
         Path("results/grammar-and-vocabulary-in-the-results-section/exercise-7/index.html"),
@@ -1002,10 +1080,12 @@ def test_discussion_follows_results_and_terminates_course(tmp_path, documents):
     assert "Back to contents" in (output / final).read_text()
 
 
-@pytest.mark.canonical
-def test_discussion_preserves_scientific_notation_and_inline_formatting(tmp_path, discussion):
+@pytest.mark.snapshot
+def test_discussion_preserves_scientific_notation_and_inline_formatting(
+    tmp_path, discussion, snapshot_people,
+):
     output = tmp_path / "site"
-    build_site(discussion, output)
+    build_site(discussion, output, people=snapshot_people)
     section = output / discussion.slug / discussion.sections[0].slug
     matching = (section / "exercise-1/index.html").read_text()
     assert '<table class="matching-sentences">' in matching
@@ -1017,9 +1097,9 @@ def test_discussion_preserves_scientific_notation_and_inline_formatting(tmp_path
     assert "WFPS was &lt;60" in (section / "exercise-9/index.html").read_text()
 
 
-@pytest.mark.canonical
-def test_context_and_instructions_are_outside_cards(tmp_path, methods):
-    build_site(methods, tmp_path / "site")
+@pytest.mark.snapshot
+def test_context_and_instructions_are_outside_cards(tmp_path, methods, snapshot_people):
+    build_site(methods, tmp_path / "site", people=snapshot_people)
     exercise = methods.sections[1].exercises[1]
     source = (
         tmp_path / "site" / methods.slug / methods.sections[1].slug / exercise.slug / "index.html"
@@ -1031,10 +1111,12 @@ def test_context_and_instructions_are_outside_cards(tmp_path, methods):
     assert "Exercise content" not in source
 
 
-@pytest.mark.canonical
-def test_revised_objectives_and_synonyms_keep_keys_sources_and_feedback(tmp_path, documents):
+@pytest.mark.snapshot
+def test_revised_objectives_and_synonyms_keep_keys_sources_and_feedback(
+    tmp_path, documents, snapshot_people,
+):
     output = tmp_path / "site"
-    build_site(documents, output)
+    build_site(documents, output, people=snapshot_people)
     introduction = Page((output / "introduction/stating-the-objectives/exercise-1/index.html").read_text())
     key = json.loads(introduction.scripts["answer-key"])
     assert len(key["questions"]) == 1
@@ -1066,27 +1148,29 @@ def test_revised_objectives_and_synonyms_keep_keys_sources_and_feedback(tmp_path
 
 
 @pytest.mark.parametrize("directory", ["site", "site.building"])
-def test_refuses_to_replace_unrecognised_directories(tmp_path, synthetic_documents, directory):
+def test_refuses_to_replace_unrecognised_directories(
+    tmp_path, synthetic_documents, directory, synthetic_people,
+):
     document = synthetic_documents[0]
     existing = tmp_path / directory
     existing.mkdir()
     (existing / "keep.txt").write_text("user data")
     with pytest.raises(ValueError, match="unrecognised"):
-        build_site(document, tmp_path / "site")
+        build_site(document, tmp_path / "site", people=synthetic_people)
     assert (existing / "keep.txt").read_text() == "user data"
 
 
-def test_duplicate_modules_do_not_touch_output(tmp_path, synthetic_documents):
+def test_duplicate_modules_do_not_touch_output(tmp_path, synthetic_documents, synthetic_people):
     document = synthetic_documents[0]
     output = tmp_path / "site"
     output.mkdir()
     (output / "keep.txt").write_text("unchanged")
     with pytest.raises(ValueError, match="unique module IDs"):
-        build_site([document, document], output)
+        build_site([document, document], output, people=synthetic_people)
     assert (output / "keep.txt").read_text() == "unchanged"
 
 
-def test_json_metadata_cannot_terminate_script(tmp_path):
+def test_json_metadata_cannot_terminate_script(tmp_path, synthetic_people):
     document = parse_document("""# Module
 
 ## Section
@@ -1102,7 +1186,7 @@ feedback:
     a: "</script><script>alert(1)</script>"
 -->
 """)
-    build_site(document, tmp_path / "site")
+    build_site(document, tmp_path / "site", people=synthetic_people)
     path = next((tmp_path / "site").glob("module/*/exercise-1/index.html"))
     page = Page(path.read_text())
     assert json.loads(page.scripts["answer-key"])["questions"]["context-q1"]["option_feedback"][
@@ -1111,9 +1195,10 @@ feedback:
     assert "<script>alert(1)</script>" not in path.read_text()
 
 
-def test_generated_payload_keys_match_typed_builder_contracts(tmp_path, course_documents):
+def test_generated_payload_keys_match_typed_builder_contracts(tmp_path, course_inputs):
+    course_documents, people = course_inputs
     output = tmp_path / "site"
-    build_site(course_documents, output)
+    build_site(course_documents, output, people=people)
     home = Page((output / "index.html").read_text())
     assert set(json.loads(home.scripts["site-data"])) == HomeSiteData.__required_keys__
     for document in course_documents:

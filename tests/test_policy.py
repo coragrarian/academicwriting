@@ -111,11 +111,13 @@ def test_publication_requires_exercise_number_to_match_its_position():
     )
 
 
-def test_renderer_guards_assets_using_shared_reserved_module_ids(tmp_path, synthetic_documents):
+def test_renderer_guards_assets_using_shared_reserved_module_ids(
+    tmp_path, synthetic_documents, synthetic_people,
+):
     output = tmp_path / "site"
     document = replace(synthetic_documents[0], slug="assets", source_path="assets.md")
     with pytest.raises(ValueError, match="assets.md.*'assets'.*reserved"):
-        build_site(document, output)
+        build_site(document, output, people=synthetic_people)
     assert not output.exists()
     assert not (tmp_path / "site.building").exists()
 
