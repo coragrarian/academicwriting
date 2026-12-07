@@ -1,99 +1,92 @@
 # Development guide
 
-```text
-exercises/*.md
-    |
-    v
-parser.py -> model.py -> policy.py
-    |
-    v
-renderer.py + templates/ + static/ + people.yml
-    |
-    v
-_site/
-```
+This guide is for changing the software that builds the course website. To
+change exercises, answers or the team list, use the [Editing guide](EDITING.md)
+instead. You need nothing from this page for that.
 
-The parser interprets the Markdown and produces a semantic model. Publication policy validates the model before the renderer generates pages and embeds answer data. The browser checks answers and stores progress locally. The site has no backend.
+## How the website is made
 
-## Project structure
+Every time `main` changes, GitHub builds the website in four steps:
 
-| Location | Responsibility |
+1. It reads the text files in `exercises/` and the team list in `people.yml`,
+   and checks them. Each file in `exercises/` is one module.
+2. It turns the exercise files into a structured description of every module,
+   subsection, exercise, question and answer.
+3. It turns that description into web pages, using the page layouts in
+   `templates/`, the styles and scripts in `static/` and the team list.
+4. It publishes the finished pages on GitHub Pages.
+
+The website has no server program and no database. Answers are checked in each
+learner's browser, and saved answers stay on that learner's device.
+
+## Where things are
+
+| Location | What it does |
 | --- | --- |
-| [EDITING.md](EDITING.md) | Browser-based course editing and local preview |
-| [AUTHORING.md](AUTHORING.md) | Normative Markdown rules, executable examples and error catalogue |
-| `exercises/` | Live teaching content, answer keys and feedback |
-| [people.yml](people.yml) | Public team entries in display order |
-| `course.manifest.json` | Committed record of course structure, responses, fingerprints and sequence |
-| `agrarian_builder/cli.py` | Validate, inspect, build and preview commands |
-| `agrarian_builder/parser.py`, `model.py`, `policy.py` | Markdown grammar, semantic representation and publication rules |
-| `agrarian_builder/course.py`, `paths.py` | Course order, traversal, site-relative paths and reserved IDs |
-| `agrarian_builder/contracts.py` | Typed browser payloads |
-| `agrarian_builder/fingerprint.py`, `manifest.py`, `text.py` | Structural digests, manifest derivation and plain-text extraction |
-| `agrarian_builder/people.py` | Explicit loader for the public directory |
-| `agrarian_builder/renderer.py`, `templates/` | Generated pages, navigation, checking data and HTML structure |
-| `static/styles.css`, `static/fonts/` | Presentation and locally served fonts |
-| `static/exercises.js`, `static/progress.js`, `static/home.js` | Checking, saved state, progress and home page entry |
-| `static/navigation.js` | Partial navigation and browser history |
-| `tests/fixtures/course/`, `tests/fixtures/snapshot/` | Synthetic authoring cases and the frozen compiler fixture |
-| `tests/test_authoring.py` | Executable guide examples, error catalogue and link checks |
-| `tests/test_editor_edits.py` | Publish-gate simulations on disposable source copies |
-| `_site/` | Generated output. Make changes in the source. |
+| `exercises/` | The course content. Editors change it. |
+| `people.yml` | The team list on the About page |
+| `agrarian_builder/parser.py` | Reads the exercise files and reports authoring mistakes |
+| `agrarian_builder/policy.py` | Extra rules for the published course, such as required IDs |
+| `agrarian_builder/model.py` | The structured description of the course |
+| `agrarian_builder/renderer.py` | Writes the web pages |
+| `agrarian_builder/people.py` | Reads and checks `people.yml` |
+| `agrarian_builder/cli.py` | The `agrarian` command |
+| Other files in `agrarian_builder/` | Course order, page addresses, browser data formats, fingerprints, the course record and safe reading of settings |
+| `templates/` | Page layouts, in HTML |
+| `static/` | Styles, fonts, images and the browser scripts |
+| `tests/` | The automatic tests |
+| `_site/` | The built website. It is generated, so never edit it. |
 
-## Two gates
+[AUTHORING.md](AUTHORING.md) is the complete rulebook for the exercise format
+and the team list. Its examples run as tests, so it always matches the
+software.
 
-**Publish Pages** runs on pushes to `main` and can also be started from GitHub. It validates the course, runs the `course` tests with and without Chromium, builds the site and deploys it. Editors commit to `main` from the GitHub web editor. When a check fails, the published site stays in place. See [When publishing fails](EDITING.md#when-publishing-fails).
+Adding a new kind of exercise needs changes in `parser.py`, `model.py`,
+`renderer.py` and `static/exercises.js`, with tests for each.
 
-**Validate** runs on pull requests. It checks the manifest, runs Ruff, mypy and JavaScript syntax checks, runs the full ordinary and browser suites, and builds the complete site. Keep the workflow and job names stable because repository rules can require their status checks.
+## Set up your computer
 
-| Marker | Input | Assertions |
-| --- | --- | --- |
-| None | Synthetic sources | Compiler, behaviour and rejection checks |
-| `course` | Live course | General rendering and browser invariants |
-| `snapshot` | Frozen course fixture | Fixed counts, answer keys, copy and page positions |
-| `manifest` | Live course and committed manifest | The two agree |
-
-`browser` is independent of these categories. The collection hook in [tests/conftest.py](tests/conftest.py) requires `course` or `manifest` for live fixtures, requires `snapshot` for snapshot fixtures, and rejects mixing the two inputs. The four Markdown files in the snapshot preserve the approved inputs for compiler regressions. Keep them frozen as editors change the live course.
-
-## After editors have changed content
-
-On your next developer pull request, run the check and review the reported diff. Expect a mismatch until the committed manifest is refreshed if an editor changed facts it records.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), Node.js
+and Git. uv installs the right Python and libraries for you. Then:
 
 ```sh
-uv run --frozen agrarian inspect --check
-uv run --frozen agrarian inspect --write
-git diff -- course.manifest.json
-```
-
-Run `--write` after reviewing the intended changes and commit the resulting manifest with the pull request. Wording-only edits to instructions and feedback can leave the manifest current.
-
-## Where to make changes
-
-| Change | Start here |
-| --- | --- |
-| Exercise wording, keys, feedback or public team | [Editing guide](EDITING.md) |
-| Authoring syntax, publication rules or messages | `parser.py`, `policy.py` and [AUTHORING.md](AUTHORING.md) |
-| Semantic answers, identities and groups | `model.py` and `contracts.py` |
-| Module order, traversal and URLs | `course.py`, `paths.py` and `renderer.py` |
-| Checking, retry, saved state and progress | `static/exercises.js`, `static/progress.js` and `static/home.js` |
-| Page layout and partial navigation | `templates/`, `static/styles.css` and `static/navigation.js` |
-| Directory schema | `people.yml` and `agrarian_builder/people.py` |
-| Manifest and fingerprints | `manifest.py`, `fingerprint.py` and `tests/test_manifest.py` |
-
-Add a response kind through the parser, semantic model, renderer and browser checking code. Cover the grammar, generated controls and browser interactions. Keep saved response identities and shapes stable when changing presentation.
-
-## Build and verification
-
-Use Python 3.12 or newer, uv and Node.js. Install the locked environment, then build or preview.
-
-```sh
+git clone https://github.com/coragrarian/academicwriting.git
+cd academicwriting
 uv sync --locked
-uv run --frozen agrarian build
-uv run --frozen agrarian preview
 ```
 
-`uv run --frozen python build.py` is the compatibility entry point for a full build. Preview binds to `127.0.0.1`, and accepts `--port` and `--no-open`.
+## Everyday commands
 
-Run the developer gate before submitting a pull request.
+Run these from the repository folder.
+
+| To | Run |
+| --- | --- |
+| Check the course files and the team list | `uv run --frozen agrarian validate` |
+| Build the website into `_site/` | `uv run --frozen agrarian build` |
+| Build it and open it in your browser | `uv run --frozen agrarian preview` |
+| Stop the preview | Ctrl+C |
+| Redraw the social-card images after changing their artwork | `uv run --frozen python tools/render_publication_assets.py` |
+
+## The two automatic checks on GitHub
+
+**Publish Pages** runs whenever `main` changes, and when someone starts it by
+hand from the **Actions** tab. It checks the course files and the team list,
+runs the `course` tests, builds the website and publishes it. It runs only
+checks that a content edit could fail, so editors are never blocked by tests
+that belong to the software. If any step fails, the previous website stays
+online.
+
+**Validate** runs on every pull request. It runs everything: code style, type
+checks, every test and the course-record check. Do not merge a software change
+until it passes.
+
+Do not rename these workflows or their jobs. GitHub's branch rules may refer to
+them by name.
+
+## Check a software change
+
+Run all of these before you open a pull request. This list includes the checks
+that **Validate** runs and a local diff check.
 
 ```sh
 uv run --frozen agrarian validate
@@ -111,7 +104,7 @@ uv run --frozen agrarian build
 git diff --check
 ```
 
-Run the publish checks independently when changing them.
+If you change the **Publish Pages** workflow, also run the checks it runs:
 
 ```sh
 uv run --frozen agrarian validate --annotate --summary /tmp/summary.md
@@ -120,55 +113,84 @@ uv run --frozen pytest -m "course and browser" -q
 uv run --frozen agrarian build
 ```
 
-If Playwright's bundled Node fails locally, verify the installed Node and set `PLAYWRIGHT_NODEJS_PATH=/usr/bin/node` for browser tests. The normal pytest command excludes browser tests. Fixtures and simulations build in temporary directories.
+If the browser tests fail to start on your computer, check that Node.js works
+and set `PLAYWRIGHT_NODEJS_PATH` to its path, for example `/usr/bin/node`.
 
-Regenerate the committed social-card and touch-icon assets only when their source artwork changes.
+## The tests
+
+Tests use live, frozen or invented inputs. Markers identify tests that use live
+or frozen inputs.
+
+| Marker | Reads | Checks |
+| --- | --- | --- |
+| None | Small invented examples, including those in `tests/fixtures/course/` | The software itself |
+| `course` | The live course in `exercises/` and the live `people.yml` | That whatever editors write still builds and works. **Publish Pages** runs these. |
+| `snapshot` | A frozen copy of the course and the team list in `tests/fixtures/snapshot/` | Exact details such as counts, answers, names and wording |
+| `manifest` | The live course and `course.manifest.json` | That the course record is up to date |
+
+`browser` is a separate marker for tests that use a real browser.
+
+Never update the frozen copy to follow editors' changes. It exists so that
+their changes cannot break the software tests. Before running any tests, pytest
+checks the required markers on tests that use the shared live or frozen inputs,
+including the live case of the paired course tests. The rule is in
+`tests/conftest.py`.
+
+## After editors have changed the course
+
+`course.manifest.json` is a written record of the course structure: its
+modules, exercises, questions and answers. It lets a reviewer see exactly what
+changed. Editors leave this file to programmers. A change to the course
+structure or answers can make the record out of date. **Validate** reports
+a mismatch on your next pull request. Bring it up to date in that pull
+request if needed:
 
 ```sh
-uv run --frozen python tools/render_publication_assets.py
+uv run --frozen agrarian inspect --check
+uv run --frozen agrarian inspect --write
 ```
+
+The first command shows the differences. Read them, run the second command to
+update the record, and commit the updated file. Changes to the team list do
+not affect the record.
 
 ## Things that are easy to break
 
-### Saved state and fingerprints
+- **Saved answers.** Learners' answers are stored in their browsers under each
+  exercise's ID. Changing how IDs or answers are stored would separate every
+  learner from their saved work. The rules are in
+  [AUTHORING.md](AUTHORING.md#7-identity-and-learner-data). The browser side is
+  described in comments in `static/exercises.js` and
+  `agrarian_builder/fingerprint.py`.
+- **Previous and Next.** They lead through every module, subsection and
+  exercise page once, and the last page returns to Home. Never link the last
+  page back to an earlier one: learners would go round in a circle.
+- **The `_site/` folder.** The builder deletes an old `_site/` only if it finds
+  the `.agrarian-built` marker it left there, and it builds into a separate
+  folder first, so a rendering failure leaves the old site intact.
+- **Typed answers.** Checking ignores spaces at either end, capital letters and
+  repeated spaces between words. Everything else counts, including punctuation
+  and spelling.
+- **Links.** Pages link to each other with relative addresses, so the site works
+  at its GitHub Pages address. `static/navigation.js` swaps pages without a full
+  reload where it can, but every link must also work as an ordinary link. The
+  404 page uses full addresses on purpose, so it works at any depth.
 
-Saved module state merges changes across attempts one exercise at a time and keeps unsaved work in the mounted page while storage is unavailable. See [exercises.js](static/exercises.js) for write, refresh and re-scoring behaviour.
+## Things that are not in the course files
 
-Each exercise's [structural fingerprint](agrarian_builder/fingerprint.py) describes its scored controls and lets the browser clear incompatible saved attempts on the next visit. [exercises.js](static/exercises.js) describes the handling of changed and older attempts.
+- The first Introduction matching exercise shows its purposes in the order D,
+  B, A, C. That order is set in `_display_blocks` in
+  `agrarian_builder/renderer.py`.
+- The About page's wording is in `templates/about.html`.
 
-Storage uses `agrarian-writing-v2:<module-id>`. Choice responses store zero-based option indices and typed gaps store raw text. Progress counts only current exercise IDs. Keep explicit IDs with headings and see [AUTHORING.md](AUTHORING.md#7-identity-and-learner-data) for saved-answer effects.
-
-### Course navigation
-
-Previous and Next traverse module, subsection and exercise pages in order. Home terminates the sequence in both directions. About and the 404 page are outside it. A link from the final exercise back to an earlier module overview would introduce a cycle.
-
-### Protected output
-
-The builder replaces existing output only when it contains `.agrarian-built`. It builds in a marked sibling directory first, leaving existing output intact on a rendering failure. Final removal and rename are separate filesystem operations. Leave generated pages, markers and staging directories to the builder.
-
-### Typed gaps
-
-Checking trims surrounding whitespace, lowercases answers and collapses repeated internal spaces. Punctuation, wording and grammatical form remain significant.
-
-### Normal links
-
-Relative links work under the GitHub Pages project path. Partial navigation enhances eligible same-module links and falls back to a normal page load on error. Direct URLs, reloads and new tabs use ordinary links. Shared header and footer links retain their destinations across changes in page depth.
-
-The production site identity in `renderer.py` supplies directory canonicals, social metadata and the sitemap. The 404 page has `noindex` and absolute production links for recovery from nested missing URLs. Only normal content enters the sitemap.
-
-## Content held in code
-
-`_display_blocks` in [renderer.py](agrarian_builder/renderer.py) shows the first Introduction matching purposes in the order D, B, A, C. The source table, question identities, option order and answer keys stay as authored.
-
-The About page's prose is in [templates/about.html](templates/about.html). Public team lists are in [people.yml](people.yml), and portraits live under `static/people/`.
-
-## Repository settings this project depends on
+## GitHub settings this project needs
 
 | Setting | Required value |
 | --- | --- |
 | Pages source | **GitHub Actions** |
-| Deployment environment | `github-pages` for the Pages deploy job |
-| Editor access | Write access to the repository |
-| Branch protection on `main` | Permits authorised editors to commit directly to `main` so a commit can trigger publishing |
+| Deployment environment | `github-pages` |
+| Editors' access | Write access to the repository |
+| Branch protection on `main` | Must let editors commit directly to `main` for the steps in the editing guide |
 
-The repository settings were outside the available access for this handover. Check the values by hand before handing the course to editors.
+These settings could not be checked when this guide was written. Check them in
+the repository's **Settings** before handing the course over.
