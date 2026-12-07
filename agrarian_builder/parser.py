@@ -23,7 +23,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
-import yaml
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
@@ -42,15 +41,7 @@ from .model import (
     Section,
 )
 from .paths import RESERVED_MODULE_IDS
-
-
-class SourceError(ValueError):
-    """Authored structure, answers or metadata violate the source contract.
-
-    Messages carry file, subsection, exercise and item context when available,
-    so a failed build identifies the authoring boundary that needs attention.
-    """
-
+from .yaml_source import SourceError, yaml_mapping
 
 MARK_OPEN = r'<mark\s+class=["\']correct-answer["\']\s*>'
 MARK_OPEN_RE = re.compile(MARK_OPEN, re.IGNORECASE)
@@ -99,52 +90,6 @@ METADATA_FIELD_RE = re.compile(r"^\s*(?:id|interaction|feedback)\s*:", re.MULTIL
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
-class _UniqueSafeLoader(yaml.SafeLoader):
-    """Keep SafeLoader's restricted types and reject silently overwritten keys."""
-
-
-def _unique_mapping(loader: _UniqueSafeLoader, node: yaml.MappingNode) -> dict[object, object]:
-    """Reject duplicate YAML fields before a later value can hide an earlier one."""
-    result: dict[object, object] = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node)
-        try:
-            duplicate = key in result
-        except TypeError as error:
-            raise yaml.constructor.ConstructorError(
-                None,
-                None,
-                "mapping keys must be scalar",
-                key_node.start_mark,
-            ) from error
-        if duplicate:
-            raise yaml.constructor.ConstructorError(
-                None,
-                None,
-                f"duplicate YAML key {key!r}",
-                key_node.start_mark,
-            )
-        result[key] = loader.construct_object(value_node)
-    return result
-
-
-_UniqueSafeLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
-    _unique_mapping,
-)
-
-
-def _yaml_mapping(source: str, context: str) -> dict[str, object]:
-    """Read restricted YAML mappings and report errors in the author's scope."""
-    try:
-        value = yaml.load(source, Loader=_UniqueSafeLoader)
-    except yaml.YAMLError as error:
-        raise SourceError(f"{context}: malformed YAML: {error}") from error
-    if not isinstance(value, dict):
-        raise SourceError(f"{context}: YAML must be a mapping")
-    return value
-
-
 def _is_metadata_like_comment(raw: str) -> bool:
     """Report whether an HTML comment looks like an agrarian metadata block."""
     if METADATA_PREFIX_RE.match(raw):
@@ -188,7 +133,7 @@ def _metadata(raw: str, context: str) -> Metadata:
         raise SourceError(
             f"{context}: unrecognised metadata comment; write <!-- agrarian on its own line"
         )
-    data = _yaml_mapping(match.group(1), f"{context}, agrarian metadata")
+    data = yaml_mapping(match.group(1), f"{context}, agrarian metadata")
     unknown = set(data) - {"interaction", "feedback"}
     if unknown:
         raise SourceError(f"{context}: unsupported metadata keys {list(unknown)!r}")
@@ -338,7 +283,7 @@ def _heading_identities(
         match = AGRARIAN_RE.fullmatch(token.content)
         if match is None:
             continue
-        data = _yaml_mapping(match.group(1), f"{context}, agrarian metadata")
+        data = yaml_mapping(match.group(1), f"{context}, agrarian metadata")
         if "id" not in data:
             continue
         if (
@@ -1150,7 +1095,7 @@ def _front_matter(source: str, context: str) -> tuple[_FrontMatter | None, str]:
     end = next((index for index in range(1, len(lines)) if lines[index].strip() == "---"), None)
     if end is None:
         raise SourceError(f"{context}: unterminated front matter")
-    data = _yaml_mapping("".join(lines[1:end]), f"{context}, front matter")
+    data = yaml_mapping("".join(lines[1:end]), f"{context}, front matter")
     unknown = set(data) - {"id", "title", "order", "summary"}
     if unknown:
         raise SourceError(f"{context}: unsupported front matter fields {list(unknown)!r}")

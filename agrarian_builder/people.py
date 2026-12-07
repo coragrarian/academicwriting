@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from .parser import SourceError, _yaml_mapping
+from .yaml_source import SourceError, yaml_mapping
 
 _TEXT_FIELDS = ("name", "role", "affiliation", "contribution", "portrait", "profile_url")
 _ENTRY_FIELDS = frozenset((*_TEXT_FIELDS, "placeholder"))
@@ -119,7 +119,7 @@ def load_people(path: Path) -> People:
     OSError
         The directory file cannot be read.
     """
-    entries = _yaml_mapping(path.read_text(encoding="utf-8"), str(path))
+    entries = yaml_mapping(path.read_text(encoding="utf-8"), str(path))
     for group in entries:
         if group not in _GROUPS:
             raise SourceError(f"{path}, {group}: unknown group")
