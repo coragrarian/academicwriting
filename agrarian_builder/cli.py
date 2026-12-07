@@ -1,4 +1,4 @@
-"""Validate authored Markdown, inspect the course manifest or build the site."""
+"""Validate, inspect, build or preview the course."""
 
 import argparse
 import difflib
@@ -11,11 +11,20 @@ from jinja2 import TemplateError
 from .manifest import course_manifest, format_manifest
 from .parser import SourceError, discover_documents
 from .policy import check_publication
+from .preview import serve_preview
 from .renderer import build_site
 from .validation_report import annotation, append_summary, failure_summary
 
 COURSE_SOURCE = Path("exercises")
 MANIFEST_PATH = Path("course.manifest.json")
+DEFAULT_OUTPUT = Path("_site")
+
+
+def _preview_port(value: str) -> int:
+    port = int(value)
+    if not 0 <= port <= 65535:
+        raise argparse.ArgumentTypeError("port must be between 0 and 65535")
+    return port
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -65,8 +74,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     build_command.add_argument(
         "--output",
         type=Path,
-        default=Path("_site"),
+        default=DEFAULT_OUTPUT,
         help="Recognised build output directory (default: _site/).",
+    )
+    preview_command = commands.add_parser(
+        "preview",
+        help="Build and serve the complete course locally.",
+        description=(
+            "Build the complete course and serve it on 127.0.0.1. "
+            "The generated 404 page links to the production site."
+        ),
+    )
+    preview_command.add_argument(
+        "--port", type=_preview_port, default=8000, help="Loopback port (default: 8000).",
+    )
+    preview_command.add_argument(
+        "--no-open", action="store_true", help="Leave the browser closed.",
     )
     inspect_command = commands.add_parser(
         "inspect",
@@ -145,8 +168,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             sys.stdout.write(rendered)
             return 0
-        if arguments.command == "build":
-            build_site(documents, arguments.output)
+        if arguments.command in {"build", "preview"}:
+            output = DEFAULT_OUTPUT if arguments.command == "preview" else arguments.output
+            build_site(documents, output)
+            if arguments.command == "preview":
+                serve_preview(output, arguments.port, open_browser=not arguments.no_open)
+                return 0
     except (OSError, SourceError, ValueError, TemplateError) as error:
         if arguments.command == "validate":
             if arguments.annotate:
