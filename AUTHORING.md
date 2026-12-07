@@ -1,5 +1,7 @@
 # Authoring contract
 
+Start with [EDITING.md](EDITING.md) if you edit in the browser. You can skip the commands in the recipes because the publish workflow validates and builds the course. Developers run those commands, including `inspect --write` to refresh the committed record for the developer gate.
+
 This document is the normative reference for authoring course Markdown in `exercises/`. Every syntax example marked `markdown agrarian` below is parsed by the compiler and checked against publication policy in `tests/test_authoring.py`, and the error catalogue in Section 10 is checked against every `SourceError` raised by `agrarian_builder/parser.py` and `agrarian_builder/policy.py`.
 
 ---

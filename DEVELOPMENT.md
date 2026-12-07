@@ -1,323 +1,99 @@
 # Development guide
 
-This project is a static GitHub Pages site built from structured Markdown.
-
-The important split is simple:
-
 ```text
 exercises/*.md
-    ↓
-parser.py
-    ↓
-model.py
-    ↓
-policy.py (publication rules on exercises/)
-    ↓
-renderer.py + templates/
-    ↓
+    |
+    v
+parser.py -> model.py -> policy.py
+    |
+    v
+renderer.py + templates/ + static/ + people.yml
+    |
+    v
 _site/
 ```
 
-The Markdown files contain the teaching material. The parser decides what that
-Markdown means, the model carries that meaning between stages, `policy.py`
-enforces course publication rules over the parsed model, and the renderer
-turns it into the pages that are published.
-
-On learning pages, JavaScript adds the interactive behaviour: answer checking,
-feedback, saved responses, progress and partial navigation.
-
-Home uses ordinary links, the shared progress helper and `home.js` to show saved
-completion and suggest where to continue. Its JSON contains the module
-exercise catalogue and a map from exercise IDs to their generated paths.
-About and the generated 404 fallback use the shared
-stylesheet without scripts or learner-state JSON.
-
-There is no backend or database.
+The parser interprets the Markdown and produces a semantic model. Publication policy validates the model before the renderer generates pages and embeds answer data. The browser checks answers and stores progress locally. The site has no backend.
 
 ## Project structure
 
 | Location | Responsibility |
 | --- | --- |
-| `AUTHORING.md` | Normative Markdown authoring reference, executable examples and error catalogue |
-| `exercises/` | Canonical teaching content, answers and authored feedback |
-| `course.manifest.json` | Committed structural manifest of modules, subsections, exercises, responses, fingerprints and sequence |
-| `agrarian_builder/cli.py` | Command-line interface for `validate`, `inspect` and `build` |
-| `agrarian_builder/parser.py` | Interprets and validates the Markdown grammar |
-| `agrarian_builder/model.py` | Semantic representation of modules, exercises, questions, feedback and identity provenance |
-| `agrarian_builder/policy.py` | Course publication rules (front matter, title alignment, explicit IDs and numbering) |
-| `agrarian_builder/course.py` | Course module ordering and linear learning-page traversal |
-| `agrarian_builder/contracts.py` | Typed JSON contracts shared between the renderer and browser scripts |
-| `agrarian_builder/fingerprint.py` | Structural fingerprints for scored exercise responses |
-| `agrarian_builder/manifest.py` | Review-oriented course manifest derivation and formatting |
-| `agrarian_builder/paths.py` | Site-relative page paths, portable relative links and reserved module IDs |
-| `agrarian_builder/text.py` | Plain-text extraction from generated inline HTML fragments |
-| `agrarian_builder/people.py` | Public directory entries, roles and optional portrait/profile metadata |
-| `agrarian_builder/renderer.py` | Generates pages, navigation and browser checking data |
-| `templates/` | HTML structure |
-| `static/styles.css` | Visual presentation |
-| `static/exercises.js` | Answer checking, feedback, persistence and progress |
-| `static/navigation.js` | Progressive navigation and browser history |
-| `static/progress.js` | Shared saved-state reading and completion counting |
-| `static/home.js` | Homepage progress and Begin/Continue/Review entry |
-| `static/fonts/` | Locally served font assets |
-| `tests/` | Generic authoring/compiler proofs and explicitly marked canonical regressions |
-| `tests/test_authoring.py` | Executes `AUTHORING.md` examples and checks error-catalogue completeness |
-| `tests/fixtures/course/` | Small four-module authoring examples; never production input |
-| `_site/` | Generated website; do not edit it directly |
+| [EDITING.md](EDITING.md) | Browser-based course editing and local preview |
+| [AUTHORING.md](AUTHORING.md) | Normative Markdown rules, executable examples and error catalogue |
+| `exercises/` | Live teaching content, answer keys and feedback |
+| [people.yml](people.yml) | Public team entries in display order |
+| `course.manifest.json` | Committed record of course structure, responses, fingerprints and sequence |
+| `agrarian_builder/cli.py` | Validate, inspect, build and preview commands |
+| `agrarian_builder/parser.py`, `model.py`, `policy.py` | Markdown grammar, semantic representation and publication rules |
+| `agrarian_builder/course.py`, `paths.py` | Course order, traversal, site-relative paths and reserved IDs |
+| `agrarian_builder/contracts.py` | Typed browser payloads |
+| `agrarian_builder/fingerprint.py`, `manifest.py`, `text.py` | Structural digests, manifest derivation and plain-text extraction |
+| `agrarian_builder/people.py` | Explicit loader for the public directory |
+| `agrarian_builder/renderer.py`, `templates/` | Generated pages, navigation, checking data and HTML structure |
+| `static/styles.css`, `static/fonts/` | Presentation and locally served fonts |
+| `static/exercises.js`, `static/progress.js`, `static/home.js` | Checking, saved state, progress and home page entry |
+| `static/navigation.js` | Partial navigation and browser history |
+| `tests/fixtures/course/`, `tests/fixtures/snapshot/` | Synthetic authoring cases and the frozen compiler fixture |
+| `tests/test_authoring.py` | Executable guide examples, error catalogue and link checks |
+| `tests/test_editor_edits.py` | Publish-gate simulations on disposable source copies |
+| `_site/` | Generated output. Make changes in the source. |
 
-Public directory entries use the shared `_person.html` component. Portrait paths
-are relative to `static/`; unverified fields remain absent.
+## Two gates
 
-## Content and authoring
+**Publish Pages** runs on pushes to `main` and can also be started from GitHub. It validates the course, runs the `course` tests with and without Chromium, builds the site and deploys it. Editors commit to `main` from the GitHub web editor. When a check fails, the published site stays in place. See [When publishing fails](EDITING.md#when-publishing-fails).
 
-The normative Markdown authoring contract — module front matter, heading
-hierarchy, explicit identity comments, response kinds, metadata scoping,
-publication rules, recipes and the complete error catalogue — lives in
-[AUTHORING.md](AUTHORING.md). Its fenced `markdown agrarian` examples and
-error-catalogue rows are executed by `tests/test_authoring.py` so the reference
-cannot drift from `parser.py` and `policy.py`.
+**Validate** runs on pull requests. It checks the manifest, runs Ruff, mypy and JavaScript syntax checks, runs the full ordinary and browser suites, and builds the complete site. Keep the workflow and job names stable because repository rules can require their status checks.
 
-The parser validates grammar on every parse rather than guessing ambiguous
-answers, while `policy.py` enforces publication rules whenever the CLI targets
-`exercises/`. The small [synthetic course](tests/fixtures/course/) exercises
-the authoring boundaries without production prose, `tests/test_parser.py` and
-`tests/test_policy.py` test rejection diagnostics with source context, and
-`tests/test_authoring.py` verifies `AUTHORING.md` itself.
+| Marker | Input | Assertions |
+| --- | --- | --- |
+| None | Synthetic sources | Compiler, behaviour and rejection checks |
+| `course` | Live course | General rendering and browser invariants |
+| `snapshot` | Frozen course fixture | Fixed counts, answer keys, copy and page positions |
+| `manifest` | Live course and committed manifest | The two agree |
 
-## How the site is generated
+`browser` is independent of these categories. The collection hook in [tests/conftest.py](tests/conftest.py) requires `course` or `manifest` for live fixtures, requires `snapshot` for snapshot fixtures, and rejects mixing the two inputs. The four Markdown files in the snapshot preserve the approved inputs for compiler regressions. Keep them frozen as editors change the live course.
 
-`build.py` discovers the Markdown modules and passes them through the parser.
+## After editors have changed content
 
-The parser converts the authored structure into the dataclasses defined in
-`model.py`. The renderer then uses that semantic representation to:
-
-- generate the page hierarchy;
-- prepare the Jinja template context;
-- create Previous/Next navigation;
-- render interactive controls;
-- embed the answer and feedback data used by the browser.
-
-The browser performs the actual answer checking. Python prepares the checking
-data; `static/exercises.js` evaluates learner responses.
-
-Normal content pages use relative links, so the site works under a GitHub Pages
-project path.
-
-`renderer.py` owns `SITE_URL`, the production identity for canonical URLs,
-Open Graph metadata and `sitemap.xml`. Normal `index.html` pages use directory
-canonicals with a trailing slash, including in local builds. The 404 fallback
-uses absolute production links so assets and recovery actions work from nested
-missing URLs; it has `noindex` and no canonical. The sitemap lists normal content
-only. No project-local `robots.txt` is generated: crawlers read it at the host root.
-
-The compact course emblem in `static/favicon.svg` also appears in the header,
-README and social card. The social card and touch icon are committed PNGs
-generated from local assets. The production build copies them as-is. To render
-them again with the existing development toolchain, run:
+On your next developer pull request, run the check and review the reported diff. Expect a mismatch until the committed manifest is refreshed if an editor changed facts it records.
 
 ```sh
-uv run --frozen python tools/render_publication_assets.py
+uv run --frozen agrarian inspect --check
+uv run --frozen agrarian inspect --write
+git diff -- course.manifest.json
 ```
 
-## Things that are easy to break
-
-A few implementation details are deliberately unusual and should not be
-simplified without understanding why they exist.
-
-### Response identities and saved state
-
-Responses and progress are stored in `localStorage`.
-
-Storage uses `agrarian-writing-v2:<module-id>`. Exercise IDs are
-`<module-id>--<subsection-slug>--<exercise-slug>`; response IDs are container-local
-ordinals such as `context-q1` or `item-a-q1`. Choices store zero-based authored
-option indices; typed gaps store raw text. Progress counts only currently
-discovered exercise IDs, so obsolete records do not inflate totals.
-
-Saved module state merges changes across attempts one exercise at a time and keeps
-unsaved work in the mounted page while storage is unavailable. See
-[exercises.js](static/exercises.js) for write, refresh and re-scoring behaviour.
-
-Each exercise's [structural fingerprint](agrarian_builder/fingerprint.py) describes its
-scored controls and lets the browser clear incompatible saved attempts on the next visit.
-[exercises.js](static/exercises.js) describes the handling of changed and older attempts.
-
-Changing a front-matter title or module `order` preserves identity when the
-explicit module ID is retained. Moving unchanged subsections/exercises within
-their existing scopes also preserves IDs. Renaming a module ID, subsection or
-exercise title, moving an exercise between subsections, renaming Items, or
-inserting/reordering questions or options can invalidate or reinterpret saved
-responses. Gap labels scope feedback but do not independently stabilise ordinal
-response IDs. Rebuilding unchanged sources is deterministic and never rewrites
-Markdown. Existing Introduction migrations are specific historical compatibility
-rules, not a general migration service.
-
-Presentation changes should preserve semantic IDs whenever possible.
-
-### The Introduction matching order
-
-One matching exercise in the Introduction module is deliberately displayed in
-the order:
-
-```text
-D, B, A, C
-```
-
-The source order would make the A–B–C–D answer pattern too obvious.
-
-This is a presentation-only change. The source table, question identities,
-option order and answer keys remain unchanged.
-
-### Course navigation must not wrap
-
-The learning sequence contains module overviews, subsection overviews and
-exercise pages.
-
-Home, About and the 404 fallback are outside that sequence.
-
-Previous and Next move through the sequence once. The final learning page
-returns to Home rather than linking back to an earlier learning page.
-
-Do not add a convenient fallback that sends the final page back to a module
-overview: that would recreate a cycle.
-
-### Generated output is protected
-
-The builder only removes an existing output directory if it contains the
-`.agrarian-built` marker.
-
-It renders the new site in a sibling staging directory first. If rendering
-fails, the existing site is left intact.
-
-The final removal and rename are separate filesystem operations, so this is
-failure-resistant rather than a fully atomic filesystem swap.
-
-Do not manually edit `_site/`, staging directories or the marker file.
-
-### Typed-gap checking is intentionally conservative
-
-Typed answers are normalised by:
-
-- trimming surrounding whitespace;
-- lowercasing;
-- collapsing repeated internal spaces.
-
-Punctuation, wording and grammatical form remain significant.
-
-There is no fuzzy matching or synonym expansion.
-
-### Normal links remain the foundation
-
-`navigation.js` progressively enhances eligible links within a module.
-
-Direct URLs, reloads, new tabs and ordinary navigation should still work
-without that enhancement. If partial navigation fails, the browser falls back
-to a normal page load.
-
-The shared header and footer remain mounted during these page swaps. Their
-links are resolved against the initial URL so changing course-page depth does
-not change their destinations.
+Run `--write` after reviewing the intended changes and commit the resulting manifest with the pull request. Wording-only edits to instructions and feedback can leave the manifest current.
 
 ## Where to make changes
 
 | Change | Start here |
 | --- | --- |
-| Exercise wording, answers or authored feedback | `exercises/*.md` |
-| Normative authoring grammar, recipes and error catalogue | `AUTHORING.md` |
-| Markdown interpretation or grammar validation | `agrarian_builder/parser.py` |
-| Semantic entities, relationships and identity provenance | `agrarian_builder/model.py` |
-| Course publication rules (front matter, IDs, numbering) | `agrarian_builder/policy.py` |
-| Module ordering or linear learning-page traversal | `agrarian_builder/course.py` |
-| Browser JSON payload contracts (`#site-data`, `#answer-key`) | `agrarian_builder/contracts.py` |
-| Structural fingerprints for scored exercise responses | `agrarian_builder/fingerprint.py` |
-| Review-oriented course manifest | `agrarian_builder/manifest.py`, `course.manifest.json` |
-| Site-relative page paths, portable relative links or reserved module IDs | `agrarian_builder/paths.py` |
-| Plain-text extraction from generated inline HTML | `agrarian_builder/text.py` |
-| Rendered pages, matching display order or Previous/Next labels | `agrarian_builder/renderer.py` |
-| Page structure | `templates/` |
-| Public people, roles and optional portraits | `agrarian_builder/people.py` |
-| Typography, spacing or visual appearance | `static/styles.css` |
-| Checking, typed gaps, retry, persistence or progress | `static/exercises.js`, `static/progress.js` |
-| Partial navigation or browser history | `static/navigation.js` |
-| Parser behaviour | `tests/test_parser.py` |
-| Publication policy checks | `tests/test_policy.py` |
-| Executable authoring reference and error-catalogue completeness | `tests/test_authoring.py` |
-| Fingerprints or course manifest | `tests/test_manifest.py` |
-| JSDoc and Python payload contract alignment | `tests/test_contracts.py` |
-| Generated structure or course navigation | `tests/test_build.py` |
-| Generic compiler, additive authoring or build safety | `tests/test_extensibility.py` |
-| Browser interaction and persistence | `tests/test_browser.py` |
-| Synthetic interaction, navigation, persistence or reflow | `tests/test_browser_generic.py` |
+| Exercise wording, keys, feedback or public team | [Editing guide](EDITING.md) |
+| Authoring syntax, publication rules or messages | `parser.py`, `policy.py` and [AUTHORING.md](AUTHORING.md) |
+| Semantic answers, identities and groups | `model.py` and `contracts.py` |
+| Module order, traversal and URLs | `course.py`, `paths.py` and `renderer.py` |
+| Checking, retry, saved state and progress | `static/exercises.js`, `static/progress.js` and `static/home.js` |
+| Page layout and partial navigation | `templates/`, `static/styles.css` and `static/navigation.js` |
+| Directory schema | `people.yml` and `agrarian_builder/people.py` |
+| Manifest and fingerprints | `manifest.py`, `fingerprint.py` and `tests/test_manifest.py` |
 
-Adding a response kind requires a compiler change: recognise and validate its
-syntax in `parser.py`, define its semantic answer shape in `model.py`, render
-controls/models and JSON in `renderer.py` / `question.html`, and collect, restore,
-check and reset that shape in `exercises.js`. Add parser, build and browser proof.
-`navigation.js` needs no kind dispatch when the existing form/DOM hooks suffice.
-There is no registration layer.
-
-Feedback follows `Metadata/Feedback` → `_answer_data` → browser question/group
-results. A future count- or pattern-sensitive rule would need explicit source
-validation, model fields, JSON and runtime selection, preserving existing fields
-and saved response shapes. The present question/group results provide that seam;
-new pedagogical rules have not been implemented.
-
-Home counts, the course tree, progress, traversal and the sitemap derive from
-discovered content. About's curriculum description and README's current-course
-snapshot are intentionally authored prose: review them when the curriculum changes.
+Add a response kind through the parser, semantic model, renderer and browser checking code. Cover the grammar, generated controls and browser interactions. Keep saved response identities and shapes stable when changing presentation.
 
 ## Build and verification
 
-The project requires Python 3.12 or newer and `uv`.
-
-Install the environment and build the site with:
+Use Python 3.12 or newer, uv and Node.js. Install the locked environment, then build or preview.
 
 ```sh
 uv sync --locked
-uv run --frozen python build.py
+uv run --frozen agrarian build
+uv run --frozen agrarian preview
 ```
 
-Preview it locally with:
+`uv run --frozen python build.py` is the compatibility entry point for a full build. Preview binds to `127.0.0.1`, and accepts `--port` and `--no-open`.
 
-```sh
-uv run python -m http.server 8000 --directory _site
-```
-
-Then open:
-
-```text
-http://localhost:8000/
-```
-
-Run the ordinary test suite with:
-
-```sh
-uv run --frozen pytest -q
-```
-
-Canonical regressions carry the `canonical` marker, including canonical cases
-of shared build invariants; the existing canonical browser suite has both
-markers. Generic tests use artificial input independently of `exercises/`:
-
-```sh
-uv run --frozen pytest -m 'not canonical and not browser' -q
-uv run --frozen pytest -m 'canonical and not browser' -q
-```
-
-Run the browser tests with Playwright-managed Chromium:
-
-```sh
-uv run --frozen playwright install --with-deps chromium
-uv run --frozen pytest -m browser -q
-```
-
-Use `-m 'browser and not canonical'` for the synthetic browser proof. All fixture
-builds and additive/removal proofs use temporary directories. CI runs both
-ordinary categories together, then the full browser suite. If Playwright's
-bundled Node crashes locally, set `PLAYWRIGHT_NODEJS_PATH=/usr/bin/node` after
-verifying the installed Node works; this changes only the test environment.
-
-Other useful checks are:
+Run the developer gate before submitting a pull request.
 
 ```sh
 uv run --frozen agrarian validate
@@ -328,13 +104,71 @@ node --check static/exercises.js
 node --check static/navigation.js
 node --check static/progress.js
 node --check static/home.js
+uv run --frozen pytest -q
+uv run --frozen playwright install --with-deps chromium
+uv run --frozen pytest -m browser -q
+uv run --frozen agrarian build
 git diff --check
 ```
 
-Before trusting a structural change, run `agrarian inspect --check`, review the
-manifest diff, and regenerate `course.manifest.json` with `--write` only when
-every difference is intended. Because the manifest does not cover presentation
-or rendered HTML, also check that the change has not unintentionally altered:
+Run the publish checks independently when changing them.
 
-- matching display order;
-- Previous/Next labels.
+```sh
+uv run --frozen agrarian validate --annotate --summary /tmp/summary.md
+uv run --frozen pytest -m "course and not browser" -q
+uv run --frozen pytest -m "course and browser" -q
+uv run --frozen agrarian build
+```
+
+If Playwright's bundled Node fails locally, verify the installed Node and set `PLAYWRIGHT_NODEJS_PATH=/usr/bin/node` for browser tests. The normal pytest command excludes browser tests. Fixtures and simulations build in temporary directories.
+
+Regenerate the committed social-card and touch-icon assets only when their source artwork changes.
+
+```sh
+uv run --frozen python tools/render_publication_assets.py
+```
+
+## Things that are easy to break
+
+### Saved state and fingerprints
+
+Saved module state merges changes across attempts one exercise at a time and keeps unsaved work in the mounted page while storage is unavailable. See [exercises.js](static/exercises.js) for write, refresh and re-scoring behaviour.
+
+Each exercise's [structural fingerprint](agrarian_builder/fingerprint.py) describes its scored controls and lets the browser clear incompatible saved attempts on the next visit. [exercises.js](static/exercises.js) describes the handling of changed and older attempts.
+
+Storage uses `agrarian-writing-v2:<module-id>`. Choice responses store zero-based option indices and typed gaps store raw text. Progress counts only current exercise IDs. Keep explicit IDs with headings and see [AUTHORING.md](AUTHORING.md#7-identity-and-learner-data) for saved-answer effects.
+
+### Course navigation
+
+Previous and Next traverse module, subsection and exercise pages in order. Home terminates the sequence in both directions. About and the 404 page are outside it. A link from the final exercise back to an earlier module overview would introduce a cycle.
+
+### Protected output
+
+The builder replaces existing output only when it contains `.agrarian-built`. It builds in a marked sibling directory first, leaving existing output intact on a rendering failure. Final removal and rename are separate filesystem operations. Leave generated pages, markers and staging directories to the builder.
+
+### Typed gaps
+
+Checking trims surrounding whitespace, lowercases answers and collapses repeated internal spaces. Punctuation, wording and grammatical form remain significant.
+
+### Normal links
+
+Relative links work under the GitHub Pages project path. Partial navigation enhances eligible same-module links and falls back to a normal page load on error. Direct URLs, reloads and new tabs use ordinary links. Shared header and footer links retain their destinations across changes in page depth.
+
+The production site identity in `renderer.py` supplies directory canonicals, social metadata and the sitemap. The 404 page has `noindex` and absolute production links for recovery from nested missing URLs. Only normal content enters the sitemap.
+
+## Content held in code
+
+`_display_blocks` in [renderer.py](agrarian_builder/renderer.py) shows the first Introduction matching purposes in the order D, B, A, C. The source table, question identities, option order and answer keys stay as authored.
+
+The About page's prose is in [templates/about.html](templates/about.html). Public team lists are in [people.yml](people.yml), and portraits live under `static/people/`.
+
+## Repository settings this project depends on
+
+| Setting | Required value |
+| --- | --- |
+| Pages source | **GitHub Actions** |
+| Deployment environment | `github-pages` for the Pages deploy job |
+| Editor access | Write access to the repository |
+| Branch protection on `main` | Permits authorised editors to commit directly to `main` so a commit can trigger publishing |
+
+The repository settings were outside the available access for this handover. Check the values by hand before handing the course to editors.

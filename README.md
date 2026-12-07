@@ -1,7 +1,6 @@
 # Academic Writing for Agrarian Sciences
 
 [![Course: live](https://img.shields.io/badge/Course-live-2b6f50)](https://coragrarian.github.io/academicwriting/)
-[![Validate](https://github.com/coragrarian/academicwriting/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/coragrarian/academicwriting/actions/workflows/ci.yml)
 [![Publish Pages](https://github.com/coragrarian/academicwriting/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/coragrarian/academicwriting/actions/workflows/pages.yml)
 [![Code: MIT](https://img.shields.io/badge/Code-MIT-555555)](LICENSES/MIT.txt)
 [![Content: CC BY-NC-SA 4.0](https://img.shields.io/badge/Content-CC_BY--NC--SA_4.0-555555)](LICENSES/CC-BY-NC-SA-4.0.txt)
@@ -23,9 +22,6 @@ website.
 The course covers the **Introduction**, **Methods**, **Results** and
 **Discussion** sections of research articles.
 
-It currently contains **4 modules**, **11 subsections** and **39 exercises**,
-published as **54 learning pages**, alongside Home and About.
-
 ## Project context
 
 The resource was developed in connection with the project *Escrita acadêmica
@@ -35,12 +31,12 @@ aplicações pedagógicas*, FAPEMIG **APQ-01173-22**.
 **UFMG** is the executing institution; **FUNDEP** is the fund administrator.
 We acknowledge support from **FAPEMIG** and **CAPES**.
 
-## Development
+## Working on the course
 
-For build instructions, architecture and maintenance guidance, see
-[DEVELOPMENT.md](DEVELOPMENT.md). For the normative Markdown authoring
-contract, see [AUTHORING.md](AUTHORING.md). Read
-[CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes.
+| What you want to do | Start here |
+| --- | --- |
+| Update the course content | [Editing guide](EDITING.md) |
+| Change the software | [Development guide](DEVELOPMENT.md) |
 
 ## Licensing
 
