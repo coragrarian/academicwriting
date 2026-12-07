@@ -98,14 +98,15 @@ def _people_group(entries: object, context: str, static: Path) -> tuple[Person, 
     )
 
 
-def load_people(path: Path) -> People:
+def load_people(path: Path, static: Path) -> People:
     """Read the team's YAML file, rejecting ambiguous or invalid entries.
 
     Parameters
     ----------
     path
-        Path to the directory file. Portraits live inside its sibling
-        ``static/`` directory.
+        Path to the directory file, as it should appear in diagnostics.
+    static
+        Directory containing the assets the renderer will copy.
 
     Returns
     -------
@@ -126,7 +127,7 @@ def load_people(path: Path) -> People:
     for group in _GROUPS:
         if group not in entries:
             raise SourceError(f"{path}, {group}: missing group")
-    static = (path.parent / "static").resolve()
+    static = static.resolve()
     return People(
         coordinators=_people_group(entries["coordinators"], f"{path}, coordinators", static),
         research_team=_people_group(entries["research_team"], f"{path}, research_team", static),

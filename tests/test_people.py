@@ -21,7 +21,8 @@ def _write_people(path: Path, **overrides: object) -> None:
 
 def test_people_preserves_authored_order_and_optional_public_fields(tmp_path: Path) -> None:
     people = tmp_path / "people.yml"
-    portrait = tmp_path / "static/people/editor.jpg"
+    static = tmp_path / "assets"
+    portrait = static / "people/editor.jpg"
     portrait.parent.mkdir(parents=True)
     portrait.touch()
     member = {
@@ -33,7 +34,7 @@ def test_people_preserves_authored_order_and_optional_public_fields(tmp_path: Pa
         "profile_url": "https://example.org/researcher",
     }
     _write_people(people, research_team=[{"placeholder": True}, member])
-    assert load_people(people) == People(
+    assert load_people(people, static) == People(
         (Person(name="First Editor"), Person(name="Second Editor")),
         (Person(placeholder=True), Person(**member)),
         Person(name="Platform Editor"),
@@ -94,7 +95,7 @@ def test_invalid_people_entries_name_the_file_and_entry(
     path = tmp_path / "people.yml"
     _write_people(path, **{group: value})
     with pytest.raises(SourceError) as error:
-        load_people(path)
+        load_people(path, tmp_path / "static")
     assert str(error.value) == f"{path}, {location}: {message}"
 
 
@@ -102,7 +103,7 @@ def test_people_reports_a_missing_group_by_name(tmp_path: Path) -> None:
     path = tmp_path / "people.yml"
     path.write_text("coordinators: []\ndata_platform: {name: Editor}\n", encoding="utf-8")
     with pytest.raises(SourceError) as error:
-        load_people(path)
+        load_people(path, tmp_path / "static")
     assert str(error.value) == f"{path}, research_team: missing group"
 
 
@@ -122,6 +123,6 @@ def test_people_rejects_duplicate_keys_and_unsafe_yaml_tags(
         encoding="utf-8",
     )
     with pytest.raises(SourceError) as error:
-        load_people(path)
+        load_people(path, tmp_path / "static")
     assert str(error.value).startswith(f"{path}: malformed YAML: {message}")
     assert "line 3" in str(error.value)

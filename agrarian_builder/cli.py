@@ -8,14 +8,17 @@ from pathlib import Path
 
 from jinja2 import TemplateError
 
+from . import renderer
 from .manifest import course_manifest, format_manifest
 from .parser import SourceError, discover_documents
+from .people import load_people
 from .policy import check_publication
 from .preview import serve_preview
 from .renderer import build_site
 from .validation_report import annotation, append_summary, failure_summary
 
 COURSE_SOURCE = Path("exercises")
+PEOPLE_PATH = Path("people.yml")
 MANIFEST_PATH = Path("course.manifest.json")
 DEFAULT_OUTPUT = Path("_site")
 
@@ -40,10 +43,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     validate_command = commands.add_parser(
         "validate",
-        help="Validate Markdown without generating site output.",
+        help="Check course files and the team list without building the site.",
         description=(
-            "Validate Markdown without generating site output. Publication rules "
-            "apply when validating exercises/; a single file or any other directory "
+            "Validate Markdown without generating site output. Publication rules and "
+            "the team-list check apply to exercises/. A single file or any other directory "
             "is checked for grammar only."
         ),
     )
@@ -136,10 +139,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         source = arguments.source or COURSE_SOURCE
     else:
         source = COURSE_SOURCE
+    read_files: set[Path] = set()
+    checked_team = False
     try:
-        documents = discover_documents(source)
+        documents = discover_documents(source, read_files=read_files)
         if source.resolve() == COURSE_SOURCE.resolve():
             check_publication(documents)
+            if arguments.command == "validate":
+                # A SourceError from this loader diagnoses the file it has just read.
+                read_files.add(PEOPLE_PATH)
+                load_people(PEOPLE_PATH, renderer.STATIC)
+                checked_team = True
         if arguments.command == "inspect":
             rendered = format_manifest(course_manifest(documents))
             if arguments.write:
@@ -177,7 +187,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, SourceError, ValueError, TemplateError) as error:
         if arguments.command == "validate":
             if arguments.annotate:
-                print(annotation(source, error), flush=True)
+                print(annotation(read_files, error), flush=True)
             if arguments.summary is not None:
                 try:
                     append_summary(arguments.summary, failure_summary(error))
@@ -192,9 +202,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if arguments.command == "validate" and arguments.summary is not None:
         counts = ((len(documents), "module"), (sections, "subsection"), (exercises, "exercise"))
         labels = [f"{count} {unit if count == 1 else unit + 's'}" for count, unit in counts]
+        team = ", and the team list" if checked_team else ""
         try:
             append_summary(
-                arguments.summary, f"Checked {labels[0]}, {labels[1]} and {labels[2]}.\n",
+                arguments.summary, f"Checked {labels[0]}, {labels[1]} and {labels[2]}{team}.\n",
             )
         except OSError as error:
             parser.exit(1, f"Cannot write validation summary: {error}\n")

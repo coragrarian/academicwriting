@@ -1,6 +1,7 @@
 """Format optional validation annotations and summaries for publication checks."""
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 from .parser import SourceError
@@ -9,13 +10,13 @@ _DATA_ESCAPES = str.maketrans({"%": "%25", "\r": "%0D", "\n": "%0A"})
 _PROPERTY_ESCAPES = _DATA_ESCAPES | str.maketrans({":": "%3A", ",": "%2C"})
 
 
-def annotation(source: Path, error: Exception) -> str:
+def annotation(read_files: Iterable[Path], error: Exception) -> str:
     """Format a failure as a GitHub Actions error annotation.
 
     Parameters
     ----------
-    source
-        Validated Markdown file or directory.
+    read_files
+        Paths read during validation, in the form used by source diagnostics.
     error
         Validation failure. A source diagnostic may start with a known file path.
 
@@ -26,8 +27,7 @@ def annotation(source: Path, error: Exception) -> str:
     """
     message = str(error)
     if isinstance(error, SourceError):
-        candidates = sorted(source.rglob("*.md")) if source.is_dir() else [source]
-        known_paths = (str(path) for path in candidates if path.is_file())
+        known_paths = sorted(map(str, read_files))
         file = max(
             (path for path in known_paths if message.startswith(path)),
             key=len,

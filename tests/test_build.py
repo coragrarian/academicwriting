@@ -525,7 +525,7 @@ def test_people_component_supports_optional_portrait_and_metadata(tmp_path, synt
     # A local PNG fixture exercises asset routing, without fetching a person's image.
     portrait = assets / "people/test-portrait.png"
     portrait.write_bytes((ROOT / "static/institutions/logo-ufmg-fale.png").read_bytes())
-    people = renderer.load_people(renderer.ROOT / "people.yml")
+    people = renderer.load_people(renderer.ROOT / "people.yml", renderer.STATIC)
     person = replace(
         people.coordinators[0], portrait="people/test-portrait.png",
         affiliation="Verified test affiliation", profile_url="https://example.org/profile",

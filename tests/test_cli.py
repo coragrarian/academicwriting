@@ -22,6 +22,10 @@ ENTRY_POINT = Path(sysconfig.get_path("scripts")) / "agrarian"
 @pytest.fixture
 def course(tmp_path):
     shutil.copytree(SYNTHETIC_COURSE, tmp_path / "exercises")
+    (tmp_path / "people.yml").write_text(
+        "coordinators: []\nresearch_team: []\ndata_platform: {name: Platform Editor}\n",
+        encoding="utf-8",
+    )
     return tmp_path
 
 

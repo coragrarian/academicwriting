@@ -996,7 +996,7 @@ def test_optional_portrait_and_text_only_entries_keep_profile_access(page, site,
     (assets / "people").mkdir(exist_ok=True)
     # Local PNG fixture only: no portrait is fetched or published by this test.
     (assets / "people/test.png").write_bytes((assets / "institutions/logo-ufmg-fale.png").read_bytes())
-    people = renderer.load_people(renderer.ROOT / "people.yml")
+    people = renderer.load_people(renderer.ROOT / "people.yml", renderer.STATIC)
     first = replace(
         people.coordinators[0], portrait="people/test.png", profile_url="https://example.org/profile",
     )

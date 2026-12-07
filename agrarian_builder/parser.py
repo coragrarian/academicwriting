@@ -1253,13 +1253,17 @@ def parse_document(
     return document
 
 
-def discover_documents(source: Path) -> list[Document]:
+def discover_documents(
+    source: Path, *, read_files: set[Path] | None = None,
+) -> list[Document]:
     """Load modules and establish their deterministic course order.
 
     Parameters
     ----------
     source
         One Markdown file or a directory searched recursively for ``*.md``.
+    read_files
+        Optional set recording each file read, even if its contents fail to parse.
 
     Returns
     -------
@@ -1280,9 +1284,10 @@ def discover_documents(source: Path) -> list[Document]:
     documents: list[Document] = []
     seen_ids: dict[str, Path] = {}
     for path in paths:
-        document = parse_document(
-            path.read_text(encoding="utf-8"), path.stem, source_path=str(path)
-        )
+        contents = path.read_text(encoding="utf-8")
+        if read_files is not None:
+            read_files.add(path)
+        document = parse_document(contents, path.stem, source_path=str(path))
         if document.slug in RESERVED_MODULE_IDS:
             raise SourceError(
                 f"{path}: module id {document.slug!r} is reserved for the generated site"

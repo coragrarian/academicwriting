@@ -421,7 +421,7 @@ def build_site(
                 "generated site"
             )
     documents = ordered_documents(documents)
-    directory = load_people(ROOT / "people.yml") if people is None else people
+    directory = load_people(ROOT / "people.yml", STATIC) if people is None else people
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     output = output.resolve()
     temp = output.with_name(output.name + ".building")

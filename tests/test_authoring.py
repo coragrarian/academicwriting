@@ -201,9 +201,9 @@ def render_source_error_template(node: ast.AST, path: Path, line: int) -> str:
 
 
 def collect_code_templates() -> set[str]:
-    """Collect every ``raise SourceError(...)`` template in the course grammar and policy."""
+    """Collect source diagnostic templates from the authoring and team checks."""
     templates: set[str] = set()
-    for module in ("parser.py", "policy.py", "yaml_source.py"):
+    for module in ("parser.py", "policy.py", "yaml_source.py", "people.py"):
         path = ROOT / "agrarian_builder" / module
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
