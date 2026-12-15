@@ -35,6 +35,7 @@ learner's browser, and saved answers stay on that learner's device.
 | `templates/` | Page layouts, in HTML |
 | `static/` | Styles, fonts, images and the browser scripts |
 | `tests/` | The automatic tests |
+| `package.json`, `package-lock.json` | The pinned Pyodide release used by one developer test |
 | `_site/` | The built website. It is generated, so never edit it. |
 
 [AUTHORING.md](AUTHORING.md) is the complete rulebook for the exercise format
@@ -53,7 +54,12 @@ and Git. uv installs the right Python and libraries for you. Then:
 git clone https://github.com/coragrarian/academicwriting.git
 cd academicwriting
 uv sync --locked
+npm ci
 ```
+
+`npm ci` installs the Pyodide release pinned in `package-lock.json`. Only the
+Pyodide comparison test uses it; nothing in the build or the published course
+does.
 
 ## Everyday commands
 
@@ -100,6 +106,7 @@ node --check static/home.js
 uv run --frozen pytest -q
 uv run --frozen playwright install --with-deps chromium
 uv run --frozen pytest -m browser -q
+uv run --frozen pytest -m pyodide -q
 uv run --frozen agrarian build
 git diff --check
 ```
@@ -129,6 +136,13 @@ or frozen inputs.
 | `manifest` | The live course and `course.manifest.json` | That the course record is up to date |
 
 `browser` is a separate marker for tests that use a real browser.
+
+`pyodide` is a separate marker for the comparison with Pyodide, a build of
+Python that runs in web browsers and Node.js. It runs the command line under
+Pyodide and under ordinary Python and requires the same exit codes, messages,
+step summaries and built files, byte for byte. Under Pyodide it uses the
+pure-Python files of the libraries locked in `uv.lock`. It needs Node.js and
+`npm ci`, and reads nothing from the network.
 
 Never update the frozen copy to follow editors' changes. It exists so that
 their changes cannot break the software tests. Before running any tests, pytest

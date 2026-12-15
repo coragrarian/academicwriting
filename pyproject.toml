@@ -41,9 +41,10 @@ warn_redundant_casts = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--strict-markers -m 'not browser'"
+addopts = "--strict-markers -m 'not browser and not pyodide'"
 markers = [
     "browser: real Chromium interaction and navigation checks",
+    "pyodide: the builder under Pyodide compared with CPython (needs Node and npm ci)",
     "course: invariants exercised against the live course",
     "snapshot: regressions against the frozen course fixture",
     "manifest: agreement between the live course and the committed manifest",
