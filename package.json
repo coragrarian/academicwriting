@@ -1,0 +1,8 @@
+{
+  "name": "academicwriting-developer-checks",
+  "private": true,
+  "description": "Pinned Node tools for the developer checks. Nothing here builds or publishes the course.",
+  "devDependencies": {
+    "pyodide": "314.0.8"
+  }
+}
