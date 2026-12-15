@@ -365,6 +365,22 @@ Each commit to `main` starts **Publish Pages**. Allow a few minutes for it to fi
 
 You can fix a red result in **Check the course files** using this table. Ask a developer if the table does not explain the message, or if a later step fails, such as **Check every page and exercise** or **Check every exercise in a browser**.
 
+## Try a change before committing it (optional)
+
+The Authoring Studio is a page where you can try a change and see what publishing would say before you commit. You never need it: everything above works without it. Nothing you do in the Studio is saved or published.
+
+1. Open the [Authoring Studio](https://coragrarian.github.io/academicwriting/studio/). The first visit takes a few seconds while it loads.
+2. Choose the file in **File**. The Studio starts from the published course.
+3. Make your change in **Source**, on the left. A moment later, the band at the top turns green or red. It uses the same checks as publishing.
+4. If the band is red, read the problem under it. It says what the message means and how to fix it. Click **Show me where** to go to the part with the problem.
+5. Read your change on the right, as learners will see it. Click anything there to find its line in the source. Moving the cursor in the source moves the page.
+6. Read the yellow panel if it appears. It names the exercises whose saved answers your change would clear or leave behind.
+7. When the band is green, click **Copy this file** and then **Open this file on GitHub**. In GitHub's editor, select all the text, paste your copy over it and commit as in [Make a change on GitHub](#make-a-change-on-github).
+
+The Studio shades every `id:` line from the published course and does not let you change it, because learners' saved answers depend on it. You can still delete a whole exercise.
+
+If your last commit did not publish, the Studio still starts from the version before it. Open the file on GitHub, copy all of its text and paste it over the text in **Source** to find the problem.
+
 ## Previewing on your own computer (optional)
 
 You never need this to edit or publish on GitHub. Edits and previews on your computer stay on your computer.

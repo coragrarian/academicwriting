@@ -35,7 +35,10 @@ learner's browser, and saved answers stay on that learner's device.
 | `templates/` | Page layouts, in HTML |
 | `static/` | Styles, fonts, images and the browser scripts |
 | `tests/` | The automatic tests |
-| `package.json`, `package-lock.json` | The pinned Pyodide release used by one developer test |
+| `studio/` | The Authoring Studio page, which runs the course's checker in the browser |
+| `agrarian_builder/studio.py` | Packs the course and its libraries for the Studio |
+| `tools/build_studio_editor.mjs` | Rebuilds the Studio's code editor in `studio/vendor/` |
+| `package.json`, `package-lock.json` | Pinned Node tools: Pyodide and the Studio's code editor |
 | `_site/` | The built website. It is generated, so never edit it. |
 
 [AUTHORING.md](AUTHORING.md) is the complete rulebook for the exercise format
@@ -70,6 +73,7 @@ Run these from the repository folder.
 | Check the course files and the team list | `uv run --frozen agrarian validate` |
 | Build the website into `_site/` | `uv run --frozen agrarian build` |
 | Build it and open it in your browser | `uv run --frozen agrarian preview` |
+| Add the Authoring Studio to `_site/studio/` after a build | `uv run --frozen agrarian studio` |
 | Stop the preview | Ctrl+C |
 | Redraw the social-card images after changing their artwork | `uv run --frozen python tools/render_publication_assets.py` |
 
@@ -77,10 +81,11 @@ Run these from the repository folder.
 
 **Publish Pages** runs whenever `main` changes, and when someone starts it by
 hand from the **Actions** tab. It checks the course files and the team list,
-runs the `course` tests, builds the website and publishes it. It runs only
-checks that a content edit could fail, so editors are never blocked by tests
-that belong to the software. If any step fails, the previous website stays
-online.
+runs the `course` tests, builds the website, adds the Authoring Studio and
+publishes it. It runs only checks that a content edit could fail, so editors
+are never blocked by tests that belong to the software. If any step fails, the
+previous website stays online. The one exception is the Studio step: if it
+fails, the course is published without the Studio.
 
 **Validate** runs on every pull request. It runs everything: code style, type
 checks, every test and the course-record check. Do not merge a software change
@@ -103,10 +108,12 @@ node --check static/exercises.js
 node --check static/navigation.js
 node --check static/progress.js
 node --check static/home.js
+node --check studio/studio.js
+node --check tools/build_studio_editor.mjs
 uv run --frozen pytest -q
 uv run --frozen playwright install --with-deps chromium
 uv run --frozen pytest -m browser -q
-uv run --frozen pytest -m pyodide -q
+uv run --frozen pytest -m "pyodide or vendored" -q
 uv run --frozen agrarian build
 git diff --check
 ```
@@ -135,7 +142,9 @@ or frozen inputs.
 | `snapshot` | A frozen copy of the course and the team list in `tests/fixtures/snapshot/` | Exact details such as counts, answers, names and wording |
 | `manifest` | The live course and `course.manifest.json` | That the course record is up to date |
 
-`browser` is a separate marker for tests that use a real browser.
+`browser` is a separate marker for tests that use a real browser. The Studio's
+browser tests also need `npm ci`, because they load Pyodide from
+`node_modules/` instead of the internet.
 
 `pyodide` is a separate marker for the comparison with Pyodide, a build of
 Python that runs in web browsers and Node.js. It runs the command line under
@@ -144,11 +153,53 @@ step summaries and built files, byte for byte. Under Pyodide it uses the
 pure-Python files of the libraries locked in `uv.lock`. It needs Node.js and
 `npm ci`, and reads nothing from the network.
 
+`vendored` is a separate marker for the check that the Studio's committed code
+editor was built from the versions in `package-lock.json`. It also needs
+`npm ci`.
+
 Never update the frozen copy to follow editors' changes. It exists so that
 their changes cannot break the software tests. Before running any tests, pytest
 checks the required markers on tests that use the shared live or frozen inputs,
 including the live case of the paired course tests. The rule is in
 `tests/conftest.py`.
+
+## The Authoring Studio
+
+The Studio, at `/studio/` on the course site, lets editors try a change before
+committing it. It runs this repository's own checker and builder in the
+browser with [Pyodide](https://pyodide.org/), so its messages are the ones
+Publish Pages gives, and it shows the built page beside the source. Editors'
+guide to it is in [EDITING.md](EDITING.md#try-a-change-before-committing-it-optional).
+
+- **What it runs.** `agrarian studio` writes the page from `studio/`, a
+  `kit.zip` with `agrarian_builder/`, `templates/`, `static/`, the course and
+  the pure-Python files of the libraries in `uv.lock`, and `kit.json` with the
+  Pyodide version from `package.json` and the error explanations from
+  `EDITING.md` and `AUTHORING.md`. The `pyodide` test proves the command line
+  gives the same results under Pyodide, so the Studio cannot drift from the
+  publish check.
+- **What it never does.** It saves nothing and sends nothing anywhere. Editors
+  copy the finished file into GitHub's editor themselves.
+- **Publishing.** Publish Pages adds the Studio after building the course, with
+  `continue-on-error`. Keep it that way: the Studio is optional, and a fault in
+  it must never stop the course from publishing.
+- **The code editor.** `studio/vendor/codemirror.js` is CodeMirror, bundled by
+  `tools/build_studio_editor.mjs`. To change its version, edit `package.json`,
+  run `npm install` and then `npm run build:studio-editor`, and commit the
+  updated lock file and both files in `studio/vendor/`.
+- **The Studio's address.** The module ID `studio` is reserved, so no module
+  can take over `/studio/`.
+
+To try the Studio on your computer, build the site, add the Studio and serve
+the folder, then open <http://127.0.0.1:8000/studio/>:
+
+```sh
+uv run --frozen agrarian build
+uv run --frozen agrarian studio
+uv run --frozen python -m http.server --directory _site 8000
+```
+
+`agrarian preview` rebuilds `_site/` and removes the Studio, so use this instead.
 
 ## After editors have changed the course
 
