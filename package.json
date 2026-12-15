@@ -1,8 +1,17 @@
 {
   "name": "academicwriting-developer-checks",
   "private": true,
-  "description": "Pinned Node tools for the developer checks. Nothing here builds or publishes the course.",
+  "description": "Pinned Node tools for the developer checks and the Authoring Studio's code editor. Nothing here builds or publishes the course.",
+  "scripts": {
+    "build:studio-editor": "node tools/build_studio_editor.mjs",
+    "check:studio-editor": "node tools/build_studio_editor.mjs --check"
+  },
   "devDependencies": {
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "codemirror": "6.0.2",
+    "esbuild": "0.28.2",
     "pyodide": "314.0.8"
   }
 }
