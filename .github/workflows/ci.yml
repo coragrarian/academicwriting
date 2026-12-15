@@ -43,6 +43,10 @@ jobs:
           node --check static/home.js
       - name: Run ordinary tests
         run: uv run --frozen pytest -q
+      - name: Install the pinned Pyodide runtime
+        run: npm ci --no-audit --no-fund
+      - name: Compare the builder under Pyodide
+        run: uv run --frozen pytest -m pyodide -q
       - name: Install Chromium and browser dependencies
         run: uv run --frozen playwright install --with-deps chromium
       - name: Run full browser suite
