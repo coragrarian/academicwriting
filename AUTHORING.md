@@ -27,7 +27,7 @@ Each Markdown file in `exercises/` defines one module. Publication requires lead
 
 | Field | Type | Required | Default | Constraints |
 | --- | --- | --- | --- | --- |
-| `id` | string | Yes | None | Non-empty lowercase ASCII URL-safe slug (`[a-z0-9]+(?:-[a-z0-9]+)*`), unique across modules, not in the reserved site IDs (`about`, `assets`) |
+| `id` | string | Yes | None | Non-empty lowercase ASCII URL-safe slug (`[a-z0-9]+(?:-[a-z0-9]+)*`), unique across modules, not in the reserved site IDs (`about`, `assets`, `studio`) |
 | `title` | string | Yes | None | Non-empty string after trimming; must equal the module's `#` heading under publication rules |
 | `order` | integer | No | `0` | Integer only (YAML booleans such as `true` or `false` are rejected); controls module sequence |
 | `summary` | string | No | Absent | Plain-text summary shown on the homepage module row; when present, must be a non-empty string after trimming |
@@ -810,7 +810,7 @@ Prose-only and feedback-wording edits do not change `course.manifest.json`.
 
 The compiler separates **grammar rules** (`agrarian_builder/parser.py`, always enforced on every parse) from **publication rules** (`agrarian_builder/policy.py`, enforced whenever the resolved source is the canonical `exercises/` directory).
 
-- **Grammar rules** check what Markdown means: valid YAML syntax, heading hierarchy, overview restrictions, comment syntax, answer declarations, response syntax, uniqueness within a module or discovery directory, and reserved module IDs (`about`, `assets`) during discovery.
+- **Grammar rules** check what Markdown means: valid YAML syntax, heading hierarchy, overview restrictions, comment syntax, answer declarations, response syntax, uniqueness within a module or discovery directory, and reserved module IDs (`about`, `assets`, `studio`) during discovery.
 - **Publication rules** enforce course-wide identity stability and naming policy: front matter with `id` and `title`, `#` heading equal to front-matter `title`, explicit `id:` comments on every `##` and `###`, and sequential `Exercise N` numbering (exempting free titles).
 
 | Command | Grammar rules | Publication rules | Output |
@@ -1012,7 +1012,7 @@ Every `SourceError` message template from the course, team-list and shared YAML 
 | `missing group` | One of the three required groups is absent. | Add the group named in the message. |
 | `mixed task and ordinary list entries` | A top-level bullet list in an exercise mixes `[x]`/`[ ]` task entries with plain bullet entries. | Make every entry in the list a task item, or split ordinary prose bullets into a separate list. |
 | `module id must be a lowercase URL-safe slug` | Front matter `id` contains uppercase letters, spaces, underscores, accents or invalid punctuation. | Change `id` to lowercase ASCII letters and digits separated by single hyphens. |
-| `module id … is reserved for the generated site` | A discovered module uses a reserved site ID (`about` or `assets`). | Rename the module's front-matter `id` (or filename when front matter is absent) so it does not collide with generated routes or `assets/`. |
+| `module id … is reserved for the generated site` | A discovered module uses a reserved site ID (`about`, `assets` or `studio`). | Rename the module's front-matter `id` (or filename when front matter is absent) so it does not collide with generated routes, `assets/` or `studio/`. |
 | `multiple answer banks/keys/mapping lists` | An exercise declares more than one `**Answer bank:**`, `**Answer key:**`, `**Purposes:**`, `**Endings:**` or `#### Answer bank`. | Combine all mappings for the exercise into one declaration list, or split into separate exercises. |
 | `multiple matching source tables are ambiguous` | A single container has two or more source tables paired with one matching mapping list. | Keep one matching source table per exercise, or split into separate exercises. |
 | `no Markdown modules found` | Directory discovery found no `*.md` files under the given source directory. | Pass a directory containing module `.md` files or add a module under `exercises/`. |
