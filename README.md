@@ -27,6 +27,7 @@ minutes later.
 | --- | --- |
 | Fix a typo, change an answer or add an exercise | [Editing guide](EDITING.md) |
 | Add a person or a photo to the About page | [Editing guide: team list](EDITING.md#add-a-team-member-or-portrait) |
+| Try a change and see what publishing would say before committing | [Editing guide: Authoring Studio](EDITING.md#try-a-change-before-committing-it-optional) |
 | Find out why my change has not appeared on the website | [Editing guide: when publishing fails](EDITING.md#when-publishing-fails) |
 | Look up the exact rule for some exercise formatting | [Authoring reference](AUTHORING.md) |
 | Change how the website itself works (programmers) | [Development guide](DEVELOPMENT.md) |

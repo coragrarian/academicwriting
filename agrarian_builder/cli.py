@@ -1,4 +1,4 @@
-"""Validate, inspect, build or preview the course."""
+"""Validate, inspect, build or preview the course, or write the Authoring Studio."""
 
 import argparse
 import difflib
@@ -15,12 +15,14 @@ from .people import load_people
 from .policy import check_publication
 from .preview import serve_preview
 from .renderer import build_site
+from .studio import write_studio
 from .validation_report import annotation, append_summary, failure_summary
 
 COURSE_SOURCE = Path("exercises")
 PEOPLE_PATH = Path("people.yml")
 MANIFEST_PATH = Path("course.manifest.json")
 DEFAULT_OUTPUT = Path("_site")
+DEFAULT_STUDIO_OUTPUT = DEFAULT_OUTPUT / "studio"
 
 
 def _preview_port(value: str) -> int:
@@ -94,6 +96,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     preview_command.add_argument(
         "--no-open", action="store_true", help="Leave the browser closed.",
     )
+    studio_command = commands.add_parser(
+        "studio",
+        help="Write the Authoring Studio and its course kit.",
+        description=(
+            "Write the Authoring Studio, a page that runs this course's own checker in "
+            "the browser, with a kit of the course and its libraries from the working "
+            "directory. It does not build or check the course."
+        ),
+    )
+    studio_command.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_STUDIO_OUTPUT,
+        help="Folder to write; an earlier Studio output is replaced (default: _site/studio/).",
+    )
+    studio_command.add_argument(
+        "--revision", default=None, help="Commit identifier to show on the page.",
+    )
     inspect_command = commands.add_parser(
         "inspect",
         help="Print, write or check the structural course manifest.",
@@ -126,6 +146,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Check that course.manifest.json matches exercises/.",
     )
     arguments = parser.parse_args(argv)
+    if arguments.command == "studio":
+        try:
+            summary = write_studio(arguments.output, root=Path.cwd(), revision=arguments.revision)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"Studio failed: {error}\n")
+        print(
+            f"Studio: {summary.course_files} course files and {len(summary.libraries)} "
+            f"libraries ({summary.kit_bytes / 1_000_000:.1f} MB); Pyodide {summary.pyodide}"
+        )
+        print(f"Output: {summary.output}")
+        return 0
     if (
         arguments.command == "inspect"
         and (arguments.write or arguments.check)

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .model import Document, Exercise, Section
 
-RESERVED_MODULE_IDS: frozenset[str] = frozenset({"about", "assets"})
+RESERVED_MODULE_IDS: frozenset[str] = frozenset({"about", "assets", "studio"})
 
 
 def page_path(

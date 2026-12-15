@@ -19,6 +19,11 @@ The inline GitHub mark is from GitHub Octicons, copyright (c) 2026 GitHub Inc.,
 and is licensed under MIT. Its terms are in `LICENSES/OCTICONS-MIT.txt`.
 Source: https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg.
 
+The Authoring Studio's code editor, `studio/vendor/codemirror.js`, bundles
+CodeMirror 6 and the Lezer parsers by Marijn Haverbeke and others, which are
+licensed under MIT. The licence of every bundled package is in
+`studio/vendor/codemirror-licences.txt`.
+
 ## Inpact artwork
 
 The CorAgrarian Academic Writing emblem in `static/favicon.svg` adapts the
