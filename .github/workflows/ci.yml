@@ -41,12 +41,14 @@ jobs:
           node --check static/navigation.js
           node --check static/progress.js
           node --check static/home.js
+          node --check studio/studio.js
+          node --check tools/build_studio_editor.mjs
       - name: Run ordinary tests
         run: uv run --frozen pytest -q
       - name: Install the pinned Pyodide runtime
         run: npm ci --no-audit --no-fund
-      - name: Compare the builder under Pyodide
-        run: uv run --frozen pytest -m pyodide -q
+      - name: Compare the builder under Pyodide and check the Studio editor
+        run: uv run --frozen pytest -m "pyodide or vendored" -q
       - name: Install Chromium and browser dependencies
         run: uv run --frozen playwright install --with-deps chromium
       - name: Run full browser suite

@@ -44,6 +44,13 @@ jobs:
       - uses: actions/configure-pages@v6
       - name: Build the website
         run: uv run --frozen agrarian build
+      # The Studio is optional for editors, so a failure here never stops the
+      # course from publishing; the site then goes out without studio/.
+      - name: Add the Authoring Studio
+        continue-on-error: true
+        env:
+          REVISION: ${{ github.sha }}
+        run: uv run --frozen agrarian studio --output _site/studio --revision "$REVISION"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
