@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Authoring Studio | Academic Writing for Agrarian Sciences</title>
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="vendor/codemirror.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body data-repository="https://github.com/coragrarian/academicwriting">
+<header class="studio-header">
+  <div>
+    <h1>Authoring Studio</h1>
+    <p class="meta"><span id="revision">Course as published.</span> Nothing here is saved to GitHub. <a href="https://github.com/coragrarian/academicwriting/blob/main/EDITING.md#try-a-change-before-committing-it-optional">How to use the Studio</a></p>
+  </div>
+  <div class="controls">
+    <label class="inline" for="file">File</label>
+    <select id="file" disabled></select>
+    <button id="reset" type="button" disabled>Undo my changes to this file</button>
+    <button id="open-github" type="button" disabled>Open this file on GitHub</button>
+    <button id="copy" type="button" class="primary" disabled>Copy this file</button>
+  </div>
+</header>
+<div id="status" role="status" aria-live="polite"><strong>Starting.</strong></div>
+<main>
+  <section class="pane" aria-labelledby="editor-title">
+    <div class="pane-head">
+      <span class="title" id="editor-title">Source</span>
+      <span class="legend" aria-hidden="true">
+        <span><span class="swatch swatch-problem"></span>Problem</span>
+        <span><span class="swatch swatch-linked"></span>Linked to the preview</span>
+        <span><span class="swatch swatch-locked"></span>Protected ID</span>
+      </span>
+      <span id="changed"></span>
+    </div>
+    <ul id="problems" aria-label="Problems"></ul>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <section id="effects" aria-label="Effect on learners' saved answers" hidden></section>
+    <div id="editor" aria-labelledby="editor-title"></div>
+  </section>
+  <section class="pane" aria-labelledby="preview-title">
+    <div class="pane-head">
+      <span class="title" id="preview-title">As learners will see it</span>
+      <select id="page" aria-label="Page to preview"></select>
+      <label class="follow"><input type="checkbox" id="follow" checked> Keep source and preview together</label>
+    </div>
+    <div id="preview-note" hidden>This preview shows the last version without problems.</div>
+    <iframe id="preview" title="Preview of the built course page" sandbox="allow-scripts allow-forms"></iframe>
+  </section>
+</main>
+<div id="loading">
+  <p><strong>Loading the course checker</strong></p>
+  <p class="step" id="loading-step">Downloading Python for the browser. The first visit takes a little longer.</p>
+</div>
+</body>
+</html>
