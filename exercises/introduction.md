@@ -61,7 +61,7 @@ feedback:
 id: giving-a-context-background
 -->
 
-One recurring function of a research-article Introduction is to establish the context for the study. Writers may introduce a wider disciplinary or practical issue, explain why it matters, and relate it to the more specific setting or question addressed by the research. This movement is not a fixed sequence: importance can be established through consequences, scale, practical relevance, or previous research, and several functions may occur in the same passage.
+One recurring function of a research-article Introduction is to establish the context for the study. Writers may introduce a wider disciplinary or practical issue, explain why it matters, and relate it to the more specific setting or question addressed by the research. This movement is not a fixed sequence: importance can be established through consequences, scale, practical relevance, or previous research and several functions may occur in the same passage.
 
 *See [Samraj (2002)](https://doi.org/10.1016/S0889-4906(00)00023-5), [del Saz Rubio (2011)](https://doi.org/10.1016/j.esp.2011.03.002), and [Bajwa et al. (2020)](https://doi.org/10.1007/s11192-020-03475-9) on establishing research context.*
 
